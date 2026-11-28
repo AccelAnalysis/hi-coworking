@@ -10,7 +10,7 @@ import {
 } from "@/lib/firestore";
 import { ComingSoonExperience } from "@/components/ComingSoonExperience";
 import { LaunchCountdown } from "@/components/LaunchCountdown";
-import { isComingSoonPubliclyActive, resolvePublicLaunchAt } from "@/lib/publicLaunch";
+import { isComingSoonPubliclyActive, PUBLIC_PRELAUNCH_PRESENTATION, resolvePublicLaunchAt } from "@/lib/publicLaunch";
 import { SAYHI_FLOW, SAYHI_PREVIEW_DEMO } from "@/lib/sayhiFlags";
 
 const DEFAULT_SETTINGS: PublicSiteSettingsDoc = {
@@ -82,7 +82,12 @@ export function PublicSiteGate({ children }: { children: ReactNode }) {
   // pages instead of Coming Soon so reviewers can click through them.
   const previewBypass = SAYHI_FLOW && SAYHI_PREVIEW_DEMO;
   const bypassComingSoon = previewBypass || role === "staff" || role === "admin" || role === "master";
-  const showComingSoon = isComingSoonPubliclyActive(settings, now) && !bypassComingSoon;
+  // Keep the overlay implementation below so it can be restored by flipping
+  // PUBLIC_PRELAUNCH_PRESENTATION back to "overlay".
+  const showComingSoon =
+    PUBLIC_PRELAUNCH_PRESENTATION === "overlay" &&
+    isComingSoonPubliclyActive(settings, now) &&
+    !bypassComingSoon;
 
   if (authLoading || settingsLoading) {
     return (

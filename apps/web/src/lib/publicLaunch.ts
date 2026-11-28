@@ -10,6 +10,57 @@ export const PUBLIC_LAUNCH_AT_ISO = "2026-11-30T08:00:00-05:00";
 
 export const PUBLIC_LAUNCH_AT = Date.parse(PUBLIC_LAUNCH_AT_ISO);
 
+/**
+ * How signed-out visitors see the site before opening.
+ *
+ * "overlay" shows the Coming Soon page (the previous default).
+ * "live-with-countdown" shows the full public site plus a countdown
+ * that hides itself at the launch moment.
+ *
+ * Flip this back to "overlay" to restore the Coming Soon page without
+ * deleting that UI.
+ */
+export const PUBLIC_PRELAUNCH_PRESENTATION: "overlay" | "live-with-countdown" =
+  "live-with-countdown";
+
+export type OpeningCountdownParts = {
+  days: number;
+  hours: number;
+  minutes: number;
+  remainingMs: number;
+};
+
+/** Whole days, hours, and minutes remaining until launch (never negative). */
+export function getOpeningCountdownParts(now: number, launchAt: number): OpeningCountdownParts {
+  const remainingMs = Math.max(0, launchAt - now);
+  return {
+    days: Math.floor(remainingMs / 86_400_000),
+    hours: Math.floor((remainingMs % 86_400_000) / 3_600_000),
+    minutes: Math.floor((remainingMs % 3_600_000) / 60_000),
+    remainingMs,
+  };
+}
+
+/** "Opening Monday, Nov 30 · 8 AM" in America/New_York. */
+export function formatOpeningCountdownLabel(launchAt: number): string {
+  const bag: Record<string, string> = {};
+  for (const part of new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/New_York",
+    weekday: "long",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  }).formatToParts(new Date(launchAt))) {
+    if (part.type !== "literal") bag[part.type] = part.value;
+  }
+  const time = bag.minute === "00"
+    ? `${bag.hour} ${bag.dayPeriod}`
+    : `${bag.hour}:${bag.minute} ${bag.dayPeriod}`;
+  return `Opening ${bag.weekday}, ${bag.month} ${bag.day} · ${time}`;
+}
+
 export type PublicLaunchSettings = {
   comingSoonEnabled: boolean;
   launchAt?: number | null;
