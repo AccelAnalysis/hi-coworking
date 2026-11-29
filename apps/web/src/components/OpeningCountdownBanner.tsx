@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
   PUBLIC_LAUNCH_AT,
@@ -13,12 +14,18 @@ function twoDigits(value: number): string {
   return String(value).padStart(2, "0");
 }
 
+/**
+ * Slim opening banner above the nav. Coming Soon on/off is decided in Admin
+ * (PublicSiteGate); this only counts down to the opening moment and removes
+ * itself once it arrives.
+ */
 export function OpeningCountdownBanner({
   launchAt = PUBLIC_LAUNCH_AT,
 }: {
   launchAt?: number;
 }) {
-  const [now, setNow] = useState(() => Date.now());
+  // null until mounted so the static export never bakes in build-time numbers.
+  const [now, setNow] = useState<number | null>(null);
 
   useEffect(() => {
     const tick = () => setNow(Date.now());
@@ -31,42 +38,55 @@ export function OpeningCountdownBanner({
       interval = window.setInterval(tick, 60_000);
     }, msToNextMinute);
     const untilLaunch = Math.max(0, launchAt - Date.now());
-    const launchTimer = window.setTimeout(tick, untilLaunch);
+    const launchTimer = untilLaunch < 2_147_000_000 ? window.setTimeout(tick, untilLaunch + 50) : 0;
+    const onVisible = () => {
+      if (document.visibilityState === "visible") tick();
+    };
+    document.addEventListener("visibilitychange", onVisible);
 
     return () => {
       window.clearTimeout(starter);
-      window.clearTimeout(launchTimer);
+      if (launchTimer) window.clearTimeout(launchTimer);
       if (interval) window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [launchAt]);
 
-  if (isPublicLaunchReached(now, launchAt)) {
+  if (now !== null && isPublicLaunchReached(now, launchAt)) {
     return null;
   }
 
-  const parts = getOpeningCountdownParts(now, launchAt);
+  const parts = now === null ? null : getOpeningCountdownParts(now, launchAt);
   const label = formatOpeningCountdownLabel(launchAt);
-  const accessible = `${parts.days} days, ${parts.hours} hours, and ${parts.minutes} minutes until opening`;
+  const show = (value: number | undefined) => (value === undefined ? "--" : twoDigits(value));
+  const accessible = parts
+    ? `${parts.days} days, ${parts.hours} hours, and ${parts.minutes} minutes until opening`
+    : "";
 
   return (
     <aside className={styles.banner} aria-label="Opening countdown">
       <div className={styles.inner}>
-        <p className={styles.title}>{label}</p>
+        <div className={styles.lead}>
+          <p className={styles.title}>{label}</p>
+          <Link href="/book" className={styles.cta}>
+            Book ahead
+          </Link>
+        </div>
         <div className={styles.clock} aria-hidden="true">
           <div className={styles.unit}>
-            <strong className={styles.value}>{twoDigits(parts.days)}</strong>
+            <strong className={styles.value}>{show(parts?.days)}</strong>
             <span className={styles.unitLabel}>Days</span>
           </div>
           <div className={styles.unit}>
-            <strong className={styles.value}>{twoDigits(parts.hours)}</strong>
+            <strong className={styles.value}>{show(parts?.hours)}</strong>
             <span className={styles.unitLabel}>Hours</span>
           </div>
           <div className={styles.unit}>
-            <strong className={styles.value}>{twoDigits(parts.minutes)}</strong>
+            <strong className={styles.value}>{show(parts?.minutes)}</strong>
             <span className={styles.unitLabel}>Minutes</span>
           </div>
         </div>
-        <p className="sr-only">{accessible}</p>
+        <p className="sr-only" aria-live="off">{accessible}</p>
       </div>
     </aside>
   );

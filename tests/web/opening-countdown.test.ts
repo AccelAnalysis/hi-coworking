@@ -3,7 +3,6 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   PUBLIC_LAUNCH_AT,
-  PUBLIC_PRELAUNCH_PRESENTATION,
   formatOpeningCountdownLabel,
   getOpeningCountdownParts,
   isComingSoonPubliclyActive,
@@ -14,9 +13,9 @@ const LAUNCH_UTC = Date.UTC(2026, 10, 30, 13, 0, 0);
 const read = (file: string) => readFileSync(path.resolve(__dirname, "../..", file), "utf8");
 
 describe("opening countdown on the live site", () => {
-  it("presents the live site with a countdown instead of the Coming Soon overlay", () => {
-    expect(PUBLIC_PRELAUNCH_PRESENTATION).toBe("live-with-countdown");
+  it("lets the Admin Coming Soon setting decide what visitors see", () => {
     expect(isComingSoonPubliclyActive({ comingSoonEnabled: true }, LAUNCH_UTC - 1)).toBe(true);
+    expect(isComingSoonPubliclyActive({ comingSoonEnabled: false }, LAUNCH_UTC - 1)).toBe(false);
   });
 
   it("formats the default opening label in America/New_York", () => {
@@ -42,9 +41,9 @@ describe("opening countdown on the live site", () => {
     expect(isPublicLaunchReached(LAUNCH_UTC, LAUNCH_UTC)).toBe(true);
   });
 
-  it("keeps the Coming Soon overlay in PublicSiteGate, gated behind the presentation mode", () => {
+  it("keeps the Coming Soon overlay in PublicSiteGate, driven only by Admin settings", () => {
     const gate = read("apps/web/src/components/PublicSiteGate.tsx");
-    expect(gate).toContain('PUBLIC_PRELAUNCH_PRESENTATION === "overlay"');
+    expect(gate).not.toContain("PUBLIC_PRELAUNCH_PRESENTATION");
     expect(gate).toContain("isComingSoonPubliclyActive(settings, now)");
     expect(gate).toContain("<ComingSoonExperience />");
     expect(gate).toContain("<LaunchCountdown launchAt={effectiveLaunchAt} />");
@@ -60,6 +59,8 @@ describe("opening countdown on the live site", () => {
     expect(banner).toContain("formatOpeningCountdownLabel(launchAt)");
     expect(banner).toContain("getOpeningCountdownParts(now, launchAt)");
     expect(banner).not.toMatch(/seconds/i);
+    expect(banner).toContain('href="/book"');
+    expect(banner).toContain("useState<number | null>(null)");
     expect(styles).toContain("#101d4b");
     expect(styles).toContain("var(--font-fraunces)");
     expect(styles).toContain("var(--font-dm-sans)");

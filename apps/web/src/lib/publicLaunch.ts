@@ -10,19 +10,6 @@ export const PUBLIC_LAUNCH_AT_ISO = "2026-11-30T08:00:00-05:00";
 
 export const PUBLIC_LAUNCH_AT = Date.parse(PUBLIC_LAUNCH_AT_ISO);
 
-/**
- * How signed-out visitors see the site before opening.
- *
- * "overlay" shows the Coming Soon page (the previous default).
- * "live-with-countdown" shows the full public site plus a countdown
- * that hides itself at the launch moment.
- *
- * Flip this back to "overlay" to restore the Coming Soon page without
- * deleting that UI.
- */
-export const PUBLIC_PRELAUNCH_PRESENTATION: "overlay" | "live-with-countdown" =
-  "live-with-countdown";
-
 export type OpeningCountdownParts = {
   days: number;
   hours: number;
