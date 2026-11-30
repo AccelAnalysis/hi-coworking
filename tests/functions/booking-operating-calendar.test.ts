@@ -167,7 +167,7 @@ describe("Monday to Friday, 8 AM to 5 PM booking limit", () => {
     const booking = readFileSync("apps/web/src/components/BookingExperienceWithDeskChange.tsx", "utf8");
     expect(booking).toContain("Hi Coworking is open Monday to Friday, 8 AM to 5 PM.");
     expect(booking).toContain("Hi Coworking is closed on weekends.");
-    expect(booking).toContain('aria-describedby="booking-hours-note booking-day-status"');
+    expect(booking).toContain('describedBy="booking-hours-note booking-day-status"');
     const reschedule = readFileSync("apps/web/src/components/BookingManagementCard.tsx", "utf8");
     expect(reschedule).toContain('max="16:30"');
     const calendarAdmin = readFileSync("apps/web/src/components/OperatingHoursManager.tsx", "utf8");
