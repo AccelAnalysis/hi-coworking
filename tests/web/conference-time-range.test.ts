@@ -59,3 +59,12 @@ describe("conference room time-range picker", () => {
     }
   });
 });
+
+describe("published seat layout query", () => {
+  it("needs no composite index (equality filter only, sorted client-side)", () => {
+    const source = read("apps/web/src/lib/firestore.ts");
+    const fn = source.slice(source.indexOf("export async function getPublishedLayouts"), source.indexOf("function isWithinRuleWindow"));
+    expect(fn).toContain('where("status", "==", "PUBLISHED")');
+    expect(fn).not.toContain("orderBy(");
+  });
+});
