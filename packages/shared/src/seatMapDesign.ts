@@ -182,127 +182,26 @@ const el = (
 ): SeatMapElement => ({ id, kind, x, y, w, h, rotation: 0, ...extra });
 
 /**
- * The space as it is set up today (the built-in architectural plan of the
- * Carrollton space, 42' x 25'), saved as a named layout so the designer has a
- * real baseline. Coordinates match ArchitecturalFloorPlan.tsx.
+ * The building shell both built-in layouts share: walls, windows, doors,
+ * restrooms, kitchenette and fixed fixtures. Units follow Jonathan's
+ * reference plans (ref-original-layout.png, ref-rearranged-layout.png and
+ * jonathan-layout.tsx, Nov 30, 2026): viewBox 0 0 980 540, the space
+ * 42' x 25'.
+ *
+ * Doors: the box's top-left corner is the hinge before rotation, the leaf
+ * is drawn open along the top edge, and the quarter-circle swing ends at the
+ * closed position along the left edge. Variant "mirror" puts the hinge at
+ * the top-right instead, "ajar" draws the leaf half open.
  */
-export function currentSeatMapLayout(): SeatMapLayoutDoc {
-  const elements: SeatMapElement[] = [
-    // Floor
-    el("floor-main", "zone", 10, 10, 510, 480, { variant: "floor" }),
-    el("floor-right", "zone", 528, 10, 302, 400, { variant: "floor" }),
-    el("floor-right-low", "zone", 528, 410, 140, 80, { variant: "floor" }),
-    el("restrooms", "zone", 168, 10, 352, 128, { variant: "service", label: "Restrooms" }),
-    el("porch", "zone", 678, 418, 160, 80, { variant: "porch", label: "Entry" }),
-    // Exterior walls
-    el("wall-n1", "wall", 0, 0, 725, 10),
-    el("wall-n2", "wall", 783, 0, 57, 10),
-    el("wall-w1", "wall", 0, 10, 10, 205),
-    el("wall-w2", "wall", 0, 275, 10, 225),
-    el("wall-s", "wall", 10, 490, 668, 10),
-    el("wall-porch-w", "wall", 668, 410, 10, 80),
-    el("wall-porch-n1", "wall", 678, 410, 48, 10),
-    el("wall-porch-n2", "wall", 784, 410, 56, 10),
-    el("wall-e", "wall", 830, 10, 10, 400),
-    // Interior partitions
-    el("part-1", "wall", 165, 10, 6, 68, { variant: "partition" }),
-    el("part-2", "wall", 342, 10, 10, 128, { variant: "partition" }),
-    el("part-3", "wall", 520, 10, 8, 66, { variant: "partition" }),
-    el("part-4", "wall", 520, 130, 8, 35, { variant: "partition" }),
-    el("part-5", "wall", 165, 134, 355, 6, { variant: "partition" }),
-    el("part-6", "wall", 520, 225, 8, 265, { variant: "partition" }),
-    // Windows
-    el("win-1", "window", 86, 488, 66, 15),
-    el("win-2", "window", 326, 488, 64, 15),
-    el("win-3", "window", 565, 488, 68, 15),
-    el("win-4", "window", 828, 265, 15, 74, { rotation: 0, variant: "vertical" }),
-    // Doors (hinge at the top-left of the box, leaf along the top edge)
-    el("door-west", "door", -58, 215, 58, 58, { rotation: 0, variant: "out-west" }),
-    el("door-north", "door", 725, -56, 56, 56, { rotation: 90 }),
-    el("door-front", "door", 728, 420, 56, 56, { rotation: 180 }),
-    el("door-connect", "door", 528, 165, 58, 58),
-    el("door-wc-1", "door", 168, 78, 56, 56, { rotation: 270 }),
-    el("door-wc-2", "door", 466, 76, 54, 54, { rotation: 180 }),
-    // Kitchenette and restroom fixtures
-    el("kitchen", "fixture", 16, 15, 142, 46, { variant: "kitchen", label: "Kitchenette" }),
-    el("wc-1", "fixture", 300, 26, 42, 96, { variant: "restroom" }),
-    el("wc-2", "fixture", 352, 26, 42, 96, { variant: "restroom" }),
-    el("printer", "fixture", 456, 246, 56, 56, { variant: "printer", label: "Print" }),
-    // Lounge (right room, not bookable)
-    el("lounge-sofa", "fixture", 538, 270, 52, 196, { variant: "sofa", label: "Lounge" }),
-    el("tv", "fixture", 642, 15, 74, 8, { variant: "tv" }),
-    // Conference table: booked as the conference room (main room, half-day slots)
-    el("conference", "room", 178, 160, 180, 58, {
-      variant: "table",
-      resourceId: "mode-conference",
-      tierId: "conference",
-      label: "Conference table",
-      amenityIds: ["display", "seats-8", "power"],
-    }),
-    // Table-end seats
-    el("seat-1", "seat", 146, 172, 34, 34, { rotation: 270, resourceId: "seat-1", hint: "Table, left end", tierId: "basic", label: "D1", amenityIds: ["power"] }),
-    el("seat-2", "seat", 356, 172, 34, 34, { rotation: 90, resourceId: "seat-2", hint: "Table, right end", tierId: "basic", label: "D2", amenityIds: ["power"] }),
-    // Window desks with dividers
-    el("desk-3", "desk", 158, 428, 82, 54),
-    el("desk-4", "desk", 250, 428, 82, 54),
-    el("desk-5", "desk", 342, 428, 82, 54),
-    el("desk-6", "desk", 434, 428, 82, 54),
-    el("divider-1", "divider", 244, 354, 4, 130),
-    el("divider-2", "divider", 336, 354, 4, 130),
-    el("divider-3", "divider", 428, 354, 4, 130),
-    el("seat-3", "seat", 182, 394, 34, 34, { resourceId: "seat-3", hint: "Window row, far left", tierId: "window", label: "D3", amenityIds: ["window", "sit-stand", "divider", "power"] }),
-    el("seat-4", "seat", 274, 394, 34, 34, { resourceId: "seat-4", hint: "Window row, left of center", tierId: "window", label: "D4", amenityIds: ["window", "sit-stand", "divider", "power"] }),
-    el("seat-5", "seat", 366, 394, 34, 34, { resourceId: "seat-5", hint: "Window row, right of center", tierId: "equipped", label: "D5", amenityIds: ["window", "sit-stand", "monitor", "dock", "divider", "power"] }),
-    el("seat-6", "seat", 458, 394, 34, 34, { resourceId: "seat-6", hint: "Window row, far right", tierId: "equipped", label: "D6", amenityIds: ["window", "sit-stand", "monitor", "dock", "divider", "power"] }),
-    // Reception (staff only)
-    el("reception-a", "desk", 16, 288, 94, 36, { variant: "reception" }),
-    el("reception-b", "desk", 74, 324, 36, 94, { variant: "reception" }),
-    el("seat-7", "seat", 27, 339, 34, 34, { rotation: 270, resourceId: "seat-7", label: "D7", staffOnly: true }),
-    // Private office
-    el("private-office", "room", 628, 36, 198, 368, {
-      variant: "area",
-      resourceId: "private-office",
-      tierId: "private",
-      label: "Private office",
-      amenityIds: ["door", "sit-stand", "power", "window"],
-    }),
-    el("office-desk-a", "desk", 668, 152, 44, 164, { variant: "office" }),
-    el("office-desk-b", "desk", 712, 272, 102, 44, { variant: "office" }),
-  ];
-  return {
-    kind: "seatMapLayout",
-    id: CURRENT_SEAT_MAP_LAYOUT_ID,
-    name: "Current setup (Nov 2026)",
-    canvas: { ...DEFAULT_SEAT_MAP_CANVAS },
-    elements,
-  };
-}
-
-/**
- * Jonathan's rearranged floor plan (his reference file, Nov 30, 2026), as a
- * second named layout. Coordinates are his plan's units (viewBox 0 0 980 540);
- * the desk-setup arrangement:
- *   - conference table moved up under the wall TV, one seat at each end
- *     (Basic: the shared conference table; the table itself stays bookable
- *     as the conference room, half-day slots)
- *   - three window pods: one on the left behind a divider, two back to back
- *     on the right with a divider between them (Window sit-stand, and the
- *     right-hand window pod is Equipped: sit-stand plus curved monitor and dock)
- *   - the west L-desk becomes a bookable corner desk; a dashed staff pod sits
- *     above the left window pod (staff only)
- *   - lounge at the west side of the right room, executive L-desk in the
- *     private office
- * Not active unless an admin makes it active in /admin/seat-map.
- */
-export function rearrangedSeatMapLayout(): SeatMapLayoutDoc {
-  const elements: SeatMapElement[] = [
+function seatMapShell(): SeatMapElement[] {
+  return [
     // Floor
     el("floor-main", "zone", 85, 68, 535, 422, { variant: "floor" }),
     el("floor-right", "zone", 628, 68, 315, 344, { variant: "floor" }),
     el("floor-right-low", "zone", 628, 412, 150, 78, { variant: "floor" }),
-    el("restrooms", "zone", 253, 68, 367, 106, { variant: "service", label: "Restrooms" }),
-    el("porch", "zone", 786, 420, 162, 78, { variant: "porch", label: "Entry" }),
-    // Exterior walls
+    el("restrooms", "zone", 253, 68, 367, 106, { variant: "service" }),
+    el("porch", "zone", 786, 420, 162, 78, { variant: "porch" }),
+    // Exterior walls (gaps: west entrance, private-office entrance, front entrance)
     el("wall-n1", "wall", 85, 58, 740, 10),
     el("wall-n2", "wall", 885, 58, 58, 10),
     el("wall-w1", "wall", 85, 68, 10, 182),
@@ -324,27 +223,114 @@ export function rearrangedSeatMapLayout(): SeatMapLayoutDoc {
     el("win-2", "window", 408, 488, 78, 15),
     el("win-3", "window", 554, 488, 78, 15),
     el("win-4", "window", 682, 488, 74, 15),
-    el("win-5", "window", 931, 290, 15, 76, { variant: "vertical" }),
-    // Doors (hinge at the top-left of the box before rotation)
-    el("door-west", "door", 26, 250, 59, 59, { rotation: 90 }),
+    el("win-5", "window", 931, 290, 15, 76),
+    // Doors: hinge side and swing as drawn in the references
+    el("door-west", "door", 26, 250, 59, 59, { variant: "mirror" }),
     el("door-north", "door", 825, 12, 56, 56, { rotation: 270 }),
-    el("door-front", "door", 829, 364, 56, 56, { rotation: 180 }),
+    el("door-front", "door", 829, 364, 56, 56, { rotation: 90, variant: "mirror" }),
     el("door-connect", "door", 628, 205, 58, 58),
-    el("door-wc-1", "door", 253, 114, 56, 56, { rotation: 270 }),
+    el("door-wc-1", "door", 253, 114, 56, 56, { rotation: 270, variant: "ajar" }),
     el("door-wc-2", "door", 566, 112, 54, 54, { rotation: 180 }),
-    // Kitchenette, restrooms, displays
-    el("kitchen", "fixture", 101, 73, 147, 43, { variant: "kitchen", label: "Kitchenette" }),
-    el("wc-1", "fixture", 387, 84, 42, 80, { variant: "restroom" }),
-    el("wc-2", "fixture", 445, 84, 42, 80, { variant: "restroom" }),
+    // Kitchenette corner: utility closet, sink, appliance
+    el("closet", "fixture", 101, 74, 42, 42, { variant: "closet" }),
+    el("kitchen-sink", "fixture", 148, 73, 54, 43, { variant: "counter-sink" }),
+    el("appliance", "fixture", 206, 73, 42, 36, { variant: "appliance" }),
+    // Stand by the west entrance, in front of the kitchenette
+    el("entry-stand", "fixture", 101, 214, 28, 32, { variant: "cabinet" }),
+    // Restrooms: turning circle, toilets against the shared wall, sinks
+    el("turning-circle", "fixture", 270, 72, 92, 92, { variant: "turning" }),
+    el("toilet-1", "fixture", 394, 84, 36, 26, { variant: "toilet" }),
+    el("toilet-2", "fixture", 444, 84, 36, 26, { variant: "toilet mirror" }),
+    el("wc-sink-1", "fixture", 404, 134, 26, 30, { variant: "sink" }),
+    el("wc-sink-2", "fixture", 444, 134, 26, 30, { variant: "sink" }),
+    // Wall TVs (conference wall, private office) and the office credenza
     el("tv-conference", "fixture", 274, 181, 160, 5, { variant: "tv" }),
     el("tv-office", "fixture", 742, 73, 74, 5, { variant: "tv" }),
-    el("credenza", "desk", 638, 73, 82, 22, { variant: "office" }),
+    el("credenza", "fixture", 638, 73, 82, 22, { variant: "credenza" }),
     el("printer", "fixture", 554, 282, 56, 56, { variant: "printer", label: "Print" }),
-    // Lounge (west side of the right room, not bookable)
-    el("lounge-chair-1", "fixture", 636, 286, 34, 34, { variant: "end-table" }),
+    // Lounge: couch with a side chair at each end (not bookable)
+    el("lounge-chair-1", "fixture", 636, 286, 34, 34, { variant: "lounge-chair" }),
     el("lounge-sofa", "fixture", 636, 328, 52, 104, { variant: "sofa", label: "Lounge" }),
-    el("lounge-chair-2", "fixture", 636, 438, 34, 34, { variant: "end-table" }),
-    // Conference table under the wall TV: booked as the conference room
+    el("lounge-chair-2", "fixture", 636, 438, 34, 34, { variant: "lounge-chair" }),
+    // Private office: executive L-desk, its chair and the bookable room
+    el("private-office", "room", 704, 84, 224, 322, {
+      variant: "area",
+      resourceId: "private-office",
+      tierId: "private",
+      label: "Private office",
+      amenityIds: ["door", "display", "power", "window"],
+    }),
+    el("office-desk-a", "desk", 768, 196, 44, 110, { variant: "office" }),
+    el("office-desk-b", "desk", 768, 306, 148, 42, { variant: "office" }),
+    el("office-chair", "fixture", 845, 233, 22, 22, { variant: "chair", rotation: 90 }),
+  ];
+}
+
+const PLAN_CANVAS: SeatMapCanvas = { x: 0, y: 0, width: 980, height: 540 };
+
+/**
+ * The space as it is set up today (ref-original-layout.png), saved as a
+ * named layout so the designer has a real baseline. Booking is unchanged:
+ * Basic seats at each end of the conference table (the table itself books
+ * as the conference room), four window desks (two Window sit-stand, two
+ * Equipped), staff-only reception at the west L-desk, the private office.
+ */
+export function currentSeatMapLayout(): SeatMapLayoutDoc {
+  const elements: SeatMapElement[] = [
+    ...seatMapShell(),
+    // Conference table, centered, with chairs all round
+    el("conference", "room", 284, 246, 188, 56, {
+      variant: "table",
+      resourceId: "mode-conference",
+      tierId: "conference",
+      label: "Conference table",
+      amenityIds: ["display", "seats-8", "power"],
+    }),
+    el("conf-chair-1", "fixture", 321, 213, 22, 22, { variant: "chair" }),
+    el("conf-chair-2", "fixture", 414, 213, 22, 22, { variant: "chair" }),
+    el("conf-chair-3", "fixture", 321, 313, 22, 22, { variant: "chair", rotation: 180 }),
+    el("conf-chair-4", "fixture", 414, 313, 22, 22, { variant: "chair", rotation: 180 }),
+    el("seat-1", "seat", 249, 257, 34, 34, { rotation: 270, resourceId: "seat-1", hint: "Table, left end", tierId: "basic", label: "D1", amenityIds: ["power"] }),
+    el("seat-2", "seat", 474, 257, 34, 34, { rotation: 90, resourceId: "seat-2", hint: "Table, right end", tierId: "basic", label: "D2", amenityIds: ["power"] }),
+    // Window desks along the south wall, divider behind the chairs
+    el("divider-1", "divider", 210, 396, 408, 4),
+    el("desk-3", "desk", 248, 428, 82, 54),
+    el("desk-4", "desk", 342, 428, 82, 54),
+    el("desk-5", "desk", 436, 428, 82, 54),
+    el("desk-6", "desk", 530, 428, 82, 54),
+    el("seat-3", "seat", 272, 403, 34, 34, { resourceId: "seat-3", hint: "Window row, far left", tierId: "window", label: "D3", amenityIds: ["window", "sit-stand", "divider", "power"] }),
+    el("seat-4", "seat", 366, 403, 34, 34, { resourceId: "seat-4", hint: "Window row, left of center", tierId: "window", label: "D4", amenityIds: ["window", "sit-stand", "divider", "power"] }),
+    el("seat-5", "seat", 460, 403, 34, 34, { resourceId: "seat-5", hint: "Window row, right of center", tierId: "equipped", label: "D5", amenityIds: ["window", "sit-stand", "monitor", "dock", "divider", "power"] }),
+    el("seat-6", "seat", 554, 403, 34, 34, { resourceId: "seat-6", hint: "Window row, far right", tierId: "equipped", label: "D6", amenityIds: ["window", "sit-stand", "monitor", "dock", "divider", "power"] }),
+    // Reception L-desk (staff only)
+    el("reception-a", "desk", 100, 318, 98, 36, { variant: "reception" }),
+    el("reception-b", "desk", 162, 354, 36, 84, { variant: "reception" }),
+    el("seat-7", "seat", 114, 371, 34, 34, { rotation: 270, resourceId: "seat-7", label: "D7", staffOnly: true }),
+  ];
+  return {
+    kind: "seatMapLayout",
+    id: CURRENT_SEAT_MAP_LAYOUT_ID,
+    name: "Current setup (Nov 2026)",
+    canvas: { ...PLAN_CANVAS },
+    elements,
+  };
+}
+
+/**
+ * Jonathan's rearranged floor plan (ref-rearranged-layout.png and his
+ * reference file, Nov 30, 2026), as a second named layout:
+ *   - conference table moved up under the wall TV, a Basic seat at each end
+ *     (the table itself stays bookable as the conference room)
+ *   - three window pods: one on the left behind a divider, two side by side
+ *     on the right with a divider between them (Window sit-stand; the
+ *     right-hand pod is Equipped: sit-stand plus curved monitor and dock)
+ *   - the west L-desk becomes a bookable corner desk; a staff pod sits above
+ *     the left window pod (staff only)
+ * Not active unless an admin makes it active in /admin/seat-map.
+ */
+export function rearrangedSeatMapLayout(): SeatMapLayoutDoc {
+  const elements: SeatMapElement[] = [
+    ...seatMapShell(),
     el("conference", "room", 355, 196, 154, 56, {
       variant: "table",
       resourceId: "mode-conference",
@@ -352,15 +338,15 @@ export function rearrangedSeatMapLayout(): SeatMapLayoutDoc {
       label: "Conference table",
       amenityIds: ["display", "power"],
     }),
-    // Basic: the shared conference table, one seat at each end
     el("seat-1", "seat", 318, 207, 34, 34, { rotation: 270, resourceId: "seat-1", hint: "Conference table, left end", tierId: "basic", label: "D1", amenityIds: ["power", "display"] }),
     el("seat-2", "seat", 512, 207, 34, 34, { rotation: 90, resourceId: "seat-2", hint: "Conference table, right end", tierId: "basic", label: "D2", amenityIds: ["power", "display"] }),
-    // Corner L-desk by the west door
+    // Corner L-desk by the west entrance
     el("ldesk-a", "desk", 100, 318, 98, 36, { variant: "reception" }),
-    el("ldesk-b", "desk", 100, 354, 36, 84, { variant: "reception" }),
-    el("seat-6", "seat", 137, 359, 34, 34, { rotation: 90, resourceId: "seat-6", hint: "Corner L-desk by the side door", tierId: "basic", label: "D6", amenityIds: ["power"] }),
-    // Staff pod (dashed in the plan), above the left window pod
+    el("ldesk-b", "desk", 162, 354, 36, 84, { variant: "reception" }),
+    el("seat-6", "seat", 114, 371, 34, 34, { rotation: 270, resourceId: "seat-6", hint: "Corner L-desk by the side door", tierId: "basic", label: "D6", amenityIds: ["power"] }),
+    // Staff pod above the left window pod
     el("staff-pod", "desk", 271, 354, 82, 48),
+    el("staff-pod-label", "label", 277, 366, 70, 22, { label: "Staff only" }),
     el("seat-7", "seat", 295, 329, 34, 34, { resourceId: "seat-7", label: "Staff", staffOnly: true }),
     // Window pods and dividers
     el("pod-left", "desk", 269, 414, 58, 68),
@@ -371,23 +357,13 @@ export function rearrangedSeatMapLayout(): SeatMapLayoutDoc {
     el("divider-3", "divider", 544, 359, 4, 130),
     el("seat-3", "seat", 321, 431, 34, 34, { rotation: 90, resourceId: "seat-3", hint: "Window pod, left", tierId: "window", label: "D3", amenityIds: ["window", "sit-stand", "divider", "power"] }),
     el("seat-4", "seat", 459, 435, 34, 34, { rotation: 270, resourceId: "seat-4", hint: "Window pod, center", tierId: "window", label: "D4", amenityIds: ["window", "sit-stand", "divider", "power"] }),
-    el("seat-5", "seat", 595, 435, 34, 34, { rotation: 90, resourceId: "seat-5", hint: "Window pod, right", tierId: "equipped", label: "D5", amenityIds: ["window", "sit-stand", "monitor", "dock", "divider", "power"] }),
-    // Private office: executive L-desk
-    el("private-office", "room", 704, 80, 224, 326, {
-      variant: "area",
-      resourceId: "private-office",
-      tierId: "private",
-      label: "Private office",
-      amenityIds: ["door", "display", "power", "window"],
-    }),
-    el("office-desk-a", "desk", 768, 196, 44, 110, { variant: "office" }),
-    el("office-desk-b", "desk", 768, 306, 148, 42, { variant: "office" }),
+    el("seat-5", "seat", 588, 435, 34, 34, { rotation: 90, resourceId: "seat-5", hint: "Window pod, right", tierId: "equipped", label: "D5", amenityIds: ["window", "sit-stand", "monitor", "dock", "divider", "power"] }),
   ];
   return {
     kind: "seatMapLayout",
     id: REARRANGED_SEAT_MAP_LAYOUT_ID,
     name: REARRANGED_SEAT_MAP_LAYOUT_NAME,
-    canvas: { x: 0, y: 0, width: 980, height: 540 },
+    canvas: { ...PLAN_CANVAS },
     elements,
     basedOn: CURRENT_SEAT_MAP_LAYOUT_ID,
   };

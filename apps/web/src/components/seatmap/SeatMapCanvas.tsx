@@ -21,6 +21,16 @@ function transformFor(item: SeatMapElement) {
   return `translate(${item.x} ${item.y})${item.rotation ? ` rotate(${item.rotation} ${item.w / 2} ${item.h / 2})` : ""}`;
 }
 
+/** Variant tokens, e.g. "toilet mirror". */
+function has(item: SeatMapElement, token: string) {
+  return (item.variant || "").split(/\s+/).includes(token);
+}
+
+/** Flip an element left-to-right inside its own box. */
+function mirrorFor(item: SeatMapElement) {
+  return has(item, "mirror") ? `translate(${item.w} 0) scale(-1 1)` : undefined;
+}
+
 function Structure({ item, showLabels }: { item: SeatMapElement; showLabels: boolean }) {
   const { w, h } = item;
   switch (item.kind) {
@@ -37,7 +47,7 @@ function Structure({ item, showLabels }: { item: SeatMapElement; showLabels: boo
     }
     case "wall":
       return item.variant === "partition"
-        ? <rect width={w} height={h} fill="#334155" />
+        ? <rect width={w} height={h} fill="#E2E8F0" stroke={WALL} strokeWidth="1.4" />
         : <rect width={w} height={h} fill="url(#hic-v2-hatch)" stroke={WALL} strokeWidth="1.6" />;
     case "window": {
       const vertical = h > w;
@@ -50,19 +60,35 @@ function Structure({ item, showLabels }: { item: SeatMapElement; showLabels: boo
         </g>
       );
     }
-    case "door":
+    case "door": {
+      // Hinge at (0,0). The leaf is drawn open along the top edge (or half
+      // open when "ajar"); the dashed quarter circle is its swing to the
+      // closed position along the left edge.
+      const ajar = has(item, "ajar");
       return (
-        <g>
-          <line x1={0} y1={0} x2={w} y2={0} stroke={WALL} strokeWidth="2" />
+        <g transform={mirrorFor(item)}>
+          <line x1={0} y1={0} x2={ajar ? w * 0.75 : w} y2={ajar ? h * 0.66 : 0} stroke={WALL} strokeWidth={ajar ? 1.8 : 2} strokeLinecap="round" />
           <path d={`M ${w} 0 A ${w} ${h} 0 0 1 0 ${h}`} fill="none" stroke={SOFT} strokeWidth="1.2" strokeDasharray="3 2" />
         </g>
       );
+    }
     case "desk":
-      return <rect width={w} height={h} rx={item.variant === "reception" || item.variant === "office" ? 2 : 6} fill="#FFFFFF" stroke={item.variant ? "#334155" : LINE} strokeWidth="1.3" />;
+      return <rect width={w} height={h} rx={item.variant === "reception" || item.variant === "office" ? 2 : 6} fill="#FFFFFF" stroke={item.variant ? "#334155" : LINE} strokeWidth="1.3" strokeDasharray={item.variant ? undefined : "4 3"} />;
     case "table":
       return <rect width={w} height={h} rx={10} fill="#FFFFFF" stroke="#334155" strokeWidth="1.5" />;
     case "divider":
-      return <rect width={w} height={h} fill="#E2E8F0" stroke={SOFT} strokeWidth="1" strokeDasharray="4 3" />;
+      // Acoustic partition: two dashed rails.
+      return w >= h ? (
+        <g>
+          <line x1={0} y1={h / 2 - 1.5} x2={w} y2={h / 2 - 1.5} stroke={SOFT} strokeWidth="1.2" strokeDasharray="4 3" />
+          <line x1={0} y1={h / 2 + 1.5} x2={w} y2={h / 2 + 1.5} stroke={SOFT} strokeWidth="1.2" strokeDasharray="4 3" />
+        </g>
+      ) : (
+        <g>
+          <line x1={w / 2 - 1.5} y1={0} x2={w / 2 - 1.5} y2={h} stroke={SOFT} strokeWidth="1.2" strokeDasharray="4 3" />
+          <line x1={w / 2 + 1.5} y1={0} x2={w / 2 + 1.5} y2={h} stroke={SOFT} strokeWidth="1.2" strokeDasharray="4 3" />
+        </g>
+      );
     case "label":
       return <text x={w / 2} y={h / 2 + 4} textAnchor="middle" fill={LINE} fontSize="11" fontWeight="600">{item.label}</text>;
     case "fixture":
@@ -72,27 +98,115 @@ function Structure({ item, showLabels }: { item: SeatMapElement; showLabels: boo
   }
 }
 
+/** Top-down chair outline, back at the top: seat, curved backrest, arms. */
+function ChairOutline({ w, h, stroke = LINE, fill = "#FFFFFF", dashed = false, strokeWidth = 1.3 }: { w: number; h: number; stroke?: string; fill?: string; dashed?: boolean; strokeWidth?: number }) {
+  const dash = dashed ? "3 2" : undefined;
+  return (
+    <g>
+      <rect x={w * 0.14} y={h * 0.14} width={w * 0.72} height={h * 0.68} rx={Math.min(w, h) * 0.16} fill={fill} stroke={stroke} strokeWidth={strokeWidth} strokeDasharray={dash} />
+      <path d={`M ${w * 0.14} ${h * 0.24} Q ${w / 2} ${-h * 0.04} ${w * 0.86} ${h * 0.24}`} fill="none" stroke={stroke} strokeWidth={strokeWidth + 0.9} strokeLinecap="round" strokeDasharray={dash} />
+      <line x1={w * 0.04} y1={h * 0.36} x2={w * 0.04} y2={h * 0.68} stroke={stroke} strokeWidth={strokeWidth + 0.2} strokeLinecap="round" />
+      <line x1={w * 0.96} y1={h * 0.36} x2={w * 0.96} y2={h * 0.68} stroke={stroke} strokeWidth={strokeWidth + 0.2} strokeLinecap="round" />
+    </g>
+  );
+}
+
 function Fixture({ item, showLabels }: { item: SeatMapElement; showLabels: boolean }) {
   const { w, h } = item;
   const label = showLabels && item.label ? (
-    <text x={w / 2} y={h / 2 + 3} textAnchor="middle" fill="#64748B" fontSize="8.5" fontWeight="600">{item.label}</text>
+    <text x={w / 2} y={h / 2 + 3} textAnchor="middle" fill="#64748B" fontSize="8.5" fontWeight="600" letterSpacing="0.04em">{item.label.toUpperCase()}</text>
   ) : null;
-  switch (item.variant) {
+  const base = (item.variant || "").split(/\s+/)[0];
+  switch (base) {
     case "tv":
-      return <rect width={w} height={h} rx={1} fill="#334155" />;
+      // Wall-mounted screen with its shelf line.
+      return (
+        <g>
+          <rect width={w} height={h} rx={1} fill="#334155" />
+          <line x1={w * 0.17} y1={h + 2} x2={w * 0.83} y2={h + 2} stroke={SOFT} strokeWidth="1" />
+        </g>
+      );
     case "sofa":
       return (
         <g>
-          <rect width={w} height={h} rx={6} fill="#FFFFFF" stroke={LINE} strokeWidth="1.4" />
-          <line x1={10} y1={4} x2={10} y2={h - 4} stroke={LINE} strokeWidth="1.1" />
-          {label}
+          <rect width={w} height={h} rx={3} fill="#FFFFFF" stroke={LINE} strokeWidth="1.4" />
+          <line x1={10} y1={0} x2={10} y2={h} stroke={LINE} strokeWidth="1.2" />
+          <line x1={10} y1={h / 2} x2={w} y2={h / 2} stroke={LINE} strokeWidth="1.2" />
+          {showLabels && item.label ? (
+            <g transform={`translate(${w / 2} ${h / 2})`}>
+              <rect x={-34} y={-10} width={68} height={20} rx={10} fill="#1E293B" />
+              <text y={3.5} textAnchor="middle" fill="#FFFFFF" fontSize="9" fontWeight="700" letterSpacing="0.06em">{item.label.toUpperCase()}</text>
+            </g>
+          ) : null}
         </g>
       );
-    case "restroom":
+    case "lounge-chair":
+      return <rect width={w} height={h} rx={2} fill="#FFFFFF" stroke={LINE} strokeWidth="1.3" />;
+    case "chair":
+      return <ChairOutline w={w} h={h} />;
+    case "toilet":
+      // Bowl, then the tank against the wall.
+      return (
+        <g transform={mirrorFor(item)}>
+          <ellipse cx={w - 22} cy={h / 2} rx={14} ry={10} fill="#FFFFFF" stroke={LINE} strokeWidth="1.2" />
+          <rect x={w - 8} y={0} width={8} height={h} rx={1} fill="#FFFFFF" stroke={LINE} strokeWidth="1.2" />
+        </g>
+      );
+    case "sink":
       return (
         <g>
-          <ellipse cx={w / 2} cy={h * 0.2} rx={Math.min(14, w / 3)} ry={10} fill="#FFFFFF" stroke={LINE} strokeWidth="1.2" />
-          <rect x={w / 2 - 13} y={h * 0.62} width={26} height={30} rx={4} fill="#FFFFFF" stroke={LINE} strokeWidth="1.2" />
+          <rect width={w} height={h} rx={4} fill="#FFFFFF" stroke={LINE} strokeWidth="1.2" />
+          <rect x={w * 0.17} y={h * 0.17} width={w * 0.62} height={h * 0.66} rx={3} fill="#F8FAFC" stroke={LINE} strokeWidth="1" />
+        </g>
+      );
+    case "turning":
+      return <circle cx={w / 2} cy={h / 2} r={Math.min(w, h) / 2} fill="none" stroke={SOFT} strokeWidth="1.1" strokeDasharray="4 3" />;
+    case "closet":
+      return (
+        <g>
+          <rect width={w} height={h} rx={2} fill="#FFFFFF" stroke={LINE} strokeWidth="1.3" />
+          <rect x={2} y={h} width={w - 4} height={3} fill="#CBD5E1" stroke={LINE} strokeWidth="1" />
+        </g>
+      );
+    case "counter-sink":
+      return (
+        <g>
+          <rect width={w} height={h} fill="#FFFFFF" stroke={LINE} strokeWidth="1.3" />
+          <rect x={10} y={6} width={w - 20} height={h - 15} rx={5} fill="#F8FAFC" stroke={LINE} strokeWidth="1.2" />
+          <circle cx={w / 2} cy={20} r={3} fill="none" stroke={LINE} strokeWidth="1" />
+          <line x1={w / 2} y1={3} x2={w / 2} y2={12} stroke={LINE} strokeWidth="1.5" />
+        </g>
+      );
+    case "appliance":
+      // Range/appliance with the angled front symbol below it.
+      return (
+        <g>
+          <rect width={w} height={h} fill="#FFFFFF" stroke={LINE} strokeWidth="1.2" />
+          <circle cx={w / 2} cy={h / 2} r={10} fill="none" stroke={LINE} strokeWidth="1.2" />
+          <circle cx={w / 2} cy={h / 2} r={3} fill={LINE} />
+          <path d={`M ${w / 2 - 15} ${h + 5} L ${w / 2} ${h + 15} L ${w / 2 + 15} ${h + 5}`} fill="none" stroke={LINE} strokeWidth="1.2" />
+        </g>
+      );
+    case "cabinet":
+      return (
+        <g>
+          <rect width={w} height={h} fill="#FFFFFF" stroke="#64748B" strokeWidth="1.2" />
+          <rect x={w} y={h / 2 - 4} width={3} height={8} fill="#64748B" />
+        </g>
+      );
+    case "credenza":
+      return (
+        <g>
+          <rect width={w} height={h} fill="#FFFFFF" stroke={LINE} strokeWidth="1.3" />
+          <line x1={0} y1={h - 4} x2={w} y2={h - 4} stroke={SOFT} strokeWidth="1" />
+        </g>
+      );
+    case "printer":
+      return (
+        <g>
+          <rect width={w} height={h} rx={8} fill="#FFFFFF" stroke="#64748B" strokeWidth="1.3" strokeDasharray="4 2" />
+          <rect x={10} y={10} width={w - 20} height={h - 20} rx={3} fill="#F8FAFC" stroke="#64748B" strokeWidth="1.1" />
+          {label}
         </g>
       );
     case "kitchen":
@@ -101,9 +215,13 @@ function Fixture({ item, showLabels }: { item: SeatMapElement; showLabels: boole
           <rect width={w} height={h} fill="#FFFFFF" stroke={LINE} strokeWidth="1.3" />
           <rect x={6} y={6} width={Math.max(10, w * 0.22)} height={h - 12} rx={2} fill="#F8FAFC" stroke={LINE} strokeWidth="1" />
           <circle cx={w * 0.62} cy={h / 2} r={Math.min(10, h / 3)} fill="none" stroke={LINE} strokeWidth="1.1" />
-          {showLabels && item.label ? (
-            <text x={w / 2} y={h + 12} textAnchor="middle" fill="#64748B" fontSize="8.5" fontWeight="600">{item.label}</text>
-          ) : null}
+        </g>
+      );
+    case "restroom":
+      return (
+        <g>
+          <ellipse cx={w / 2} cy={h * 0.2} rx={Math.min(14, w / 3)} ry={10} fill="#FFFFFF" stroke={LINE} strokeWidth="1.2" />
+          <rect x={w / 2 - 13} y={h * 0.62} width={26} height={30} rx={4} fill="#FFFFFF" stroke={LINE} strokeWidth="1.2" />
         </g>
       );
     default:
@@ -121,37 +239,43 @@ function SeatGlyph({ item, look, state }: { item: SeatMapElement; look: SeatMapT
   const size = Math.min(w, h);
   const x = (w - size) / 2;
   const y = (h - size) / 2;
+  // The chair, drawn like the plan's other chairs, carries a round tier marker.
+  let chairStroke = LINE;
+  let ring = look.color;
   let fill = "#FFFFFF";
-  let stroke = look.color;
   let symbolFill = look.color;
-  let dash: string | undefined;
   if (state === "selected") {
+    ring = NAVY;
     fill = NAVY;
-    stroke = NAVY;
     symbolFill = "#FFFFFF";
+    chairStroke = NAVY;
   } else if (state === "unavailable") {
+    ring = "#CBD5E1";
     fill = "#F1F5F9";
-    stroke = "#CBD5E1";
     symbolFill = "#CBD5E1";
+    chairStroke = "#CBD5E1";
   } else if (state === "staff") {
+    ring = "#94A3B8";
     fill = "#F1F5F9";
-    stroke = "#94A3B8";
-    dash = "3 2";
+    chairStroke = "#94A3B8";
   }
+  const r = size * 0.3;
   return (
     <g data-seat-state={state}>
-      {/* seat back, shows which way the seat faces */}
-      <rect x={x + 3} y={y - 4} width={size - 6} height={7} rx={3.5} fill={state === "selected" ? NAVY : state === "available" ? look.color : "#CBD5E1"} opacity={state === "available" ? 0.55 : 1} />
-      <rect x={x} y={y} width={size} height={size} rx={size * 0.28} fill={fill} stroke={stroke} strokeWidth={state === "selected" ? 2.5 : 2} strokeDasharray={dash} />
-      <g transform={`translate(${w / 2} ${h / 2})${item.rotation ? ` rotate(${-item.rotation})` : ""}`}>
+      {state === "selected" ? <circle cx={w / 2} cy={h / 2} r={size * 0.56} fill={NAVY} fillOpacity={0.12} /> : null}
+      <g transform={`translate(${x} ${y})`}>
+        <ChairOutline w={size} h={size} stroke={chairStroke} dashed={state === "staff"} />
+      </g>
+      <g transform={`translate(${w / 2} ${h / 2 + size * 0.05})${item.rotation ? ` rotate(${-item.rotation})` : ""}`}>
+        <circle r={r} fill={fill} stroke={ring} strokeWidth={state === "selected" ? 2.4 : 2} strokeDasharray={state === "staff" ? "2.5 2" : undefined} />
         {state === "selected" ? (
-          <path d="M -6 0.5 L -2 4.5 L 6.5 -4" fill="none" stroke="#FFFFFF" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M -4.5 0.4 L -1.5 3.4 L 5 -3" fill="none" stroke="#FFFFFF" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
         ) : state === "staff" ? (
-          <rect x={-5} y={-5} width={10} height={10} rx={2} fill="none" stroke="#94A3B8" strokeWidth="1.4" />
+          <rect x={-3.5} y={-3.5} width={7} height={7} rx={1.5} fill="none" stroke="#94A3B8" strokeWidth="1.3" />
         ) : (
-          <TierSymbolShape symbol={look.symbol} size={size * 0.2} fill={symbolFill} />
+          <TierSymbolShape symbol={look.symbol} size={size * 0.15} fill={symbolFill} />
         )}
-        {state === "unavailable" ? <line x1={-size * 0.32} y1={size * 0.32} x2={size * 0.32} y2={-size * 0.32} stroke="#94A3B8" strokeWidth="1.6" strokeLinecap="round" /> : null}
+        {state === "unavailable" ? <line x1={-r * 0.8} y1={r * 0.8} x2={r * 0.8} y2={-r * 0.8} stroke="#94A3B8" strokeWidth="1.5" strokeLinecap="round" /> : null}
       </g>
     </g>
   );

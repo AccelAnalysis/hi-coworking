@@ -64,6 +64,32 @@ describe("current setup layout", () => {
   });
 });
 
+describe("shared floor-plan art (Jonathan's references, Nov 30)", () => {
+  const canvas = read("apps/web/src/components/seatmap/SeatMapCanvas.tsx");
+  for (const layout of [currentSeatMapLayout(), rearrangedSeatMapLayout()]) {
+    const byId = (id: string) => layout.elements.find((item) => item.id === id);
+    it(`${layout.name}: doors hinge and swing as drawn`, () => {
+      expect(byId("door-west")).toMatchObject({ x: 26, y: 250, rotation: 0, variant: "mirror" });
+      expect(byId("door-north")).toMatchObject({ x: 825, y: 12, rotation: 270 });
+      expect(byId("door-front")).toMatchObject({ x: 829, y: 364, rotation: 90, variant: "mirror" });
+      expect(byId("door-wc-1")).toMatchObject({ rotation: 270, variant: "ajar" });
+    });
+    it(`${layout.name}: has the TV, entry stand, kitchenette pieces, restroom fixtures and lounge`, () => {
+      for (const id of ["tv-conference", "tv-office", "entry-stand", "closet", "kitchen-sink", "appliance", "turning-circle", "toilet-1", "toilet-2", "wc-sink-1", "wc-sink-2", "lounge-sofa", "lounge-chair-1", "lounge-chair-2"]) {
+        expect(byId(id), id).toBeTruthy();
+      }
+      expect(layout.canvas).toEqual({ x: 0, y: 0, width: 980, height: 540 });
+    });
+  }
+  it("draws each symbol the references use", () => {
+    for (const variant of ['case "toilet"', 'case "sink"', 'case "turning"', 'case "closet"', 'case "counter-sink"', 'case "appliance"', 'case "cabinet"', 'case "lounge-chair"', 'case "chair"']) {
+      expect(canvas).toContain(variant);
+    }
+    expect(canvas).toContain('has(item, "mirror")');
+    expect(canvas).toContain('has(item, "ajar")');
+  });
+});
+
 describe("rearranged layout (Jonathan, Nov 30)", () => {
   const layout = rearrangedSeatMapLayout();
   const bookable = bookableSeatMapElements(layout);
