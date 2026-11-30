@@ -17,3 +17,7 @@ export {
   booking_finalizeUpgrade,
   booking_onUpgradePaymentUpdated,
 } from "../../../apps/functions/src/bookingUpgrade";
+
+export {
+  booking_seatMapBeginCheckout,
+} from "../../../apps/functions/src/bookingSeatMap";

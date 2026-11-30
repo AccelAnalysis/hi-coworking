@@ -146,6 +146,11 @@ export {
 } from "./bookingScheduledAuthority";
 export { booking_onDeskChangeBookingUpdated } from "./bookingJourney";
 export {
+  booking_seatMapAvailability,
+  booking_seatMapQuote,
+  booking_seatMapBeginCheckout,
+} from "./bookingSeatMap";
+export {
   booking_listAfterHoursConferenceSlots,
   booking_requestAfterHoursConference,
   admin_listConferenceSlotRequests,

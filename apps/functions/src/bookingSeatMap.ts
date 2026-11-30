@@ -1,0 +1,380 @@
+/**
+ * Seat-map booking callables (CI-23). Used only by the new public booking
+ * page, which stays behind NEXT_PUBLIC_SEATMAP_BOOKING_V2 (off in
+ * production). The existing booking_getAvailability / booking_createQuote /
+ * booking_beginCheckout callables are untouched.
+ *
+ * Every price is computed here from Firestore config; the client sends only
+ * the seat, the days, the duration and add-on ids.
+ *
+ * A multi-day booking is one hold per day (each created with the existing
+ * createHoldAtomically, so membership hours, account credit and slot locking
+ * work as before), one Stripe Checkout session for the sum, and one booking
+ * per day after payment. All holds share the payment and the hold secret, so
+ * the existing booking_finalizeCheckout finalizes each one.
+ */
+import { randomBytes } from "node:crypto";
+import { onCall, HttpsError } from "firebase-functions/v2/https";
+import { defineSecret } from "firebase-functions/params";
+import * as logger from "firebase-functions/logger";
+import { createPayment, updatePaymentStatus } from "./payments/ledger";
+import { StripeProvider } from "./payments/stripeProvider";
+import { sayhiFlowEnabled } from "./sayhi/config";
+import { seamApiKey } from "./access";
+import { resendApiKey } from "./providers/emailSecret";
+import { validateGuestScreening, type GuestScreening } from "./providers/guestCheckoutScreening";
+import {
+  DESK_RESOURCE_IDS,
+  RESOURCE_CONFIG,
+  db,
+  enforceBookingHorizon,
+  getBusy,
+  quoteForChoice,
+  resolveChoice,
+  resourceConflicts,
+  validateWindow,
+  type BookingQuote,
+} from "./bookingFlexShared";
+import { assertWindowWithinOperatingCalendar } from "./bookingOperatingCalendar";
+import { assertResourceOffered, isResourceOffered, loadResourceOfferingMap } from "./resourceOffering";
+import { createHoldAtomically, finalizeHeldBooking, type GuestDetails } from "./bookingFlexTransaction";
+import {
+  SEAT_MAP_DURATIONS,
+  SEAT_MAP_MAX_DAYS,
+  SEAT_MAP_TIER_NAMES,
+  SeatMapPricingError,
+  isDateKey,
+  isSeatMapDuration,
+  normalizeSeatMapPricingConfig,
+  priceSeatMapBooking,
+  seatMapExtrasForDay,
+  windowFor,
+  type SeatMapDuration,
+  type SeatMapPrice,
+  type SeatMapPricingConfig,
+} from "./payments/seatMapPricing";
+
+const stripeSecretKey = defineSecret("STRIPE_SECRET_KEY");
+const stripeWebhookSecret = defineSecret("STRIPE_WEBHOOK_SECRET");
+
+export const SEAT_MAP_SETTINGS_DOC = "seatMap";
+export const SEAT_MAP_LAYOUT_DOC_PREFIX = "seatMapLayout__";
+
+/** Admin config: siteSettings/seatMap plus the active layout's seat tiers. */
+export async function loadSeatMapPricingConfig(): Promise<SeatMapPricingConfig> {
+  const settingsSnap = await db().collection("siteSettings").doc(SEAT_MAP_SETTINGS_DOC).get();
+  const settings = (settingsSnap.data() || {}) as Record<string, unknown>;
+  let seats: unknown[] = [];
+  const activeLayoutId = typeof settings.activeLayoutId === "string" ? settings.activeLayoutId : "";
+  if (activeLayoutId && /^[A-Za-z0-9_-]{1,80}$/.test(activeLayoutId)) {
+    const layoutSnap = await db().collection("siteSettings").doc(`${SEAT_MAP_LAYOUT_DOC_PREFIX}${activeLayoutId}`).get();
+    const elements = layoutSnap.data()?.elements;
+    if (Array.isArray(elements)) {
+      seats = elements
+        .filter((el) => el && typeof el.resourceId === "string" && el.resourceId)
+        .map((el) => ({ resourceId: el.resourceId, tierId: el.tierId }));
+    }
+  }
+  return normalizeSeatMapPricingConfig({
+    addOns: settings.addOns,
+    demandPremiums: settings.demandPremiums,
+    seats,
+  });
+}
+
+type SeatMapRequest = {
+  resourceId?: string;
+  dates?: unknown;
+  duration?: unknown;
+  addOnIds?: unknown;
+};
+
+type ParsedRequest = {
+  resourceId: string;
+  dates: string[];
+  duration: SeatMapDuration;
+  addOnIds: string[];
+  windows: Array<{ date: string; start: number; end: number }>;
+};
+
+async function parseRequest(data: SeatMapRequest, uid?: string): Promise<ParsedRequest> {
+  const resourceId = typeof data.resourceId === "string" ? data.resourceId : "";
+  if (!resourceId || !RESOURCE_CONFIG[resourceId]) throw new HttpsError("invalid-argument", "Choose a seat.");
+  if (!isSeatMapDuration(data.duration)) throw new HttpsError("invalid-argument", "Choose morning, afternoon, or full day.");
+  const rawDates = Array.isArray(data.dates) ? data.dates : [];
+  const dates = Array.from(new Set(rawDates.filter(isDateKey))).sort();
+  if (!dates.length || dates.length !== rawDates.length) throw new HttpsError("invalid-argument", "Choose valid days.");
+  if (dates.length > SEAT_MAP_MAX_DAYS) throw new HttpsError("invalid-argument", `Choose up to ${SEAT_MAP_MAX_DAYS} days.`);
+  const addOnIds = Array.isArray(data.addOnIds)
+    ? Array.from(new Set(data.addOnIds.filter((id): id is string => typeof id === "string"))).slice(0, 10)
+    : [];
+  const windows = [] as ParsedRequest["windows"];
+  for (const date of dates) {
+    const { start, end } = windowFor(date, data.duration);
+    validateWindow(start, end);
+    await enforceBookingHorizon(start, uid);
+    await assertWindowWithinOperatingCalendar(start, end);
+    windows.push({ date, start, end });
+  }
+  return { resourceId, dates, duration: data.duration, addOnIds, windows };
+}
+
+function priceOrThrow(parsed: ParsedRequest, config: SeatMapPricingConfig): SeatMapPrice {
+  try {
+    return priceSeatMapBooking({
+      resourceId: parsed.resourceId,
+      duration: parsed.duration,
+      dates: parsed.dates,
+      addOnIds: parsed.addOnIds,
+      config,
+    });
+  } catch (error) {
+    if (error instanceof SeatMapPricingError) throw new HttpsError("invalid-argument", error.message);
+    throw error;
+  }
+}
+
+function stripeLabel(price: SeatMapPrice) {
+  const duration = SEAT_MAP_DURATIONS[price.duration].label;
+  const days = price.days.length === 1 ? "" : ` × ${price.days.length} days`;
+  const seat = price.tierId === "private" || price.tierId === "conference"
+    ? SEAT_MAP_TIER_NAMES[price.tierId]
+    : `${SEAT_MAP_TIER_NAMES[price.tierId]} seat`;
+  return `${seat} · ${duration}${days}`;
+}
+
+/** Per-resource availability across every chosen day. */
+export const booking_seatMapAvailability = onCall(async (request) => {
+  const data = (request.data || {}) as SeatMapRequest;
+  const parsed = await parseRequest({ ...data, resourceId: "seat-1" }, request.auth?.uid);
+  const offered = await loadResourceOfferingMap();
+  const busyByDay = await Promise.all(parsed.windows.map((w) => getBusy(w.start, w.end)));
+  const resources = Object.keys(RESOURCE_CONFIG)
+    .filter((resourceId) => isResourceOffered(resourceId, offered))
+    .filter((resourceId) => parsed.duration !== "day" || RESOURCE_CONFIG[resourceId].type !== "MODE")
+    .map((resourceId) => {
+      const freeDays = parsed.windows
+        .filter((w, index) => !resourceConflicts(resourceId, w.start, w.end, busyByDay[index]))
+        .map((w) => w.date);
+      return {
+        resourceId,
+        available: freeDays.length === parsed.windows.length,
+        freeDays,
+      };
+    });
+  return { dates: parsed.dates, duration: parsed.duration, resources };
+});
+
+async function singleChoiceFor(resourceId: string, start: number, end: number) {
+  const offered = await loadResourceOfferingMap();
+  assertResourceOffered(resourceId, offered);
+  const busy = await getBusy(start, end);
+  const offeredDeskIds = DESK_RESOURCE_IDS.filter((id) => isResourceOffered(id, offered));
+  const choice = resolveChoice({ resourceId }, start, end, busy, offeredDeskIds);
+  if (choice.kind !== "single") throw new HttpsError("failed-precondition", "That seat is no longer available.");
+  return choice;
+}
+
+/** Itemized price for the seat sheet. Read-only: creates nothing. */
+export const booking_seatMapQuote = onCall(async (request) => {
+  const parsed = await parseRequest((request.data || {}) as SeatMapRequest, request.auth?.uid);
+  const config = await loadSeatMapPricingConfig();
+  const price = priceOrThrow(parsed, config);
+  let subtotalCents = 0;
+  let includedHoursApplied = 0;
+  let membershipName: string | null = null;
+  const days = [] as Array<{ date: string; desk: BookingQuote; extrasCents: number; subtotalCents: number }>;
+  for (const [index, w] of parsed.windows.entries()) {
+    const choice = await singleChoiceFor(parsed.resourceId, w.start, w.end);
+    const desk = await quoteForChoice(choice, w.start, w.end, request.auth?.uid);
+    const extrasCents = seatMapExtrasForDay(parsed.resourceId, price.days[index]);
+    const daySubtotal = Math.max(0, desk.subtotalCents + extrasCents);
+    subtotalCents += daySubtotal;
+    includedHoursApplied += desk.includedHoursApplied;
+    membershipName = membershipName || desk.membershipName;
+    days.push({ date: w.date, desk, extrasCents, subtotalCents: daySubtotal });
+  }
+  const accountCreditAvailableCents = days[0]?.desk.accountCreditAvailableCents || 0;
+  const accountCreditAppliedCents = Math.min(subtotalCents, accountCreditAvailableCents);
+  return {
+    price,
+    membershipName,
+    includedHoursApplied,
+    // Members: desk time their hours cover, per day, is subtracted here.
+    membershipSavingsCents: Math.max(0, price.totalCents - subtotalCents),
+    subtotalCents,
+    accountCreditAppliedCents,
+    totalCents: subtotalCents - accountCreditAppliedCents,
+    currency: "usd",
+  };
+});
+
+export const booking_seatMapBeginCheckout = onCall(
+  { secrets: [stripeSecretKey, stripeWebhookSecret, seamApiKey, resendApiKey] },
+  async (request) => {
+    const data = (request.data || {}) as SeatMapRequest & {
+      successUrl?: string;
+      cancelUrl?: string;
+      guest?: GuestDetails;
+    };
+    if (!data.successUrl || !data.cancelUrl) throw new HttpsError("invalid-argument", "Return URLs are required.");
+    const guest = data.guest;
+    let screening: GuestScreening | null = null;
+    if (!request.auth) {
+      if (!guest?.name?.trim() || !guest?.email?.trim()) {
+        throw new HttpsError("invalid-argument", "Name and email are required for guest checkout.");
+      }
+      const checked = validateGuestScreening(guest, Date.now());
+      if (!checked.ok) {
+        throw new HttpsError(
+          checked.code === "stale-terms" ? "failed-precondition" : "invalid-argument",
+          checked.message,
+          { field: checked.field },
+        );
+      }
+      screening = checked.value;
+    }
+
+    const parsed = await parseRequest(data, request.auth?.uid);
+    const config = await loadSeatMapPricingConfig();
+    const price = priceOrThrow(parsed, config);
+    const groupId = db().collection("bookingHolds").doc().id;
+    const holdSecret = randomBytes(24).toString("hex");
+    const holds: Array<{ id: string; quote: BookingQuote; expiresAt: number }> = [];
+
+    try {
+    for (const [index, w] of parsed.windows.entries()) {
+      const choice = await singleChoiceFor(parsed.resourceId, w.start, w.end);
+      const baseQuote = await quoteForChoice(choice, w.start, w.end, request.auth?.uid);
+      const day = price.days[index];
+      const extrasCents = seatMapExtrasForDay(parsed.resourceId, day);
+      const holdRef = db().collection("bookingHolds").doc();
+      const held = await createHoldAtomically(
+        holdRef,
+        holdSecret,
+        choice,
+        baseQuote,
+        w.start,
+        w.end,
+        guest,
+        request.auth?.uid,
+        screening,
+        (quote) => ({
+          ...quote,
+          subtotalCents: Math.max(0, quote.subtotalCents + extrasCents),
+          seatMap: {
+            model: price.model,
+            groupId,
+            dayIndex: index,
+            dayCount: price.days.length,
+            date: day.date,
+            duration: price.duration,
+            tierId: price.tierId,
+            addOnIds: price.addOnIds,
+            lines: day.lines.map((line) => ({ ...line })),
+            dayTotalCents: day.totalCents,
+            groupTotalCents: price.totalCents,
+          },
+        }),
+      );
+      holds.push({ id: holdRef.id, quote: held.quote, expiresAt: held.expiresAt });
+    }
+    } catch (error) {
+      // One day could not be held: release the days already held so the seat
+      // is free again right away, then report the original error.
+      await Promise.all(holds.map((hold) => db().collection("bookingHolds").doc(hold.id).update({
+        status: "EXPIRED",
+        expiredAt: Date.now(),
+        expiresAt: Date.now(),
+      }).catch(() => undefined)));
+      throw error;
+    }
+
+    const totalCents = holds.reduce((sum, hold) => sum + hold.quote.totalCents, 0);
+    const holdIds = holds.map((hold) => hold.id);
+    const expiresAt = Math.min(...holds.map((hold) => hold.expiresAt));
+
+    if (totalCents === 0 && request.auth) {
+      const bookingIds: string[] = [];
+      for (const hold of holds) {
+        const paymentMethod = hold.quote.accountCreditAppliedCents > 0 ? "ACCOUNT_CREDIT" : "MEMBERSHIP_HOURS";
+        const result = await finalizeHeldBooking(
+          hold.id,
+          request.auth.uid,
+          String(request.auth.token.name || request.auth.token.email || "Member"),
+          false,
+          paymentMethod,
+        );
+        bookingIds.push(result.bookingId);
+      }
+      return { kind: "confirmed", bookingIds, price, totalCents };
+    }
+
+    const userId = request.auth?.uid || `guest:${holdIds[0]}`;
+    const payment = await createPayment({
+      uid: userId,
+      provider: "stripe",
+      amount: totalCents,
+      currency: "usd",
+      purpose: "booking",
+      purposeRefId: holdIds[0],
+      status: "pending",
+      providerRefs: { holdId: holdIds[0], seatMapGroupId: groupId, holdIds: holdIds.join(",") },
+    });
+    await Promise.all(holdIds.map((id) => db().collection("bookingHolds").doc(id).update({
+      paymentId: payment.id,
+      seatMapGroupId: groupId,
+      seatMapGroupHoldIds: holdIds,
+    })));
+
+    const provider = new StripeProvider(stripeSecretKey.value(), stripeWebhookSecret.value());
+    const session = await provider.createCheckoutSession({
+      uid: userId,
+      amount: totalCents,
+      currency: "usd",
+      purpose: "booking",
+      purposeRefId: holdIds[0],
+      successUrl: data.successUrl,
+      cancelUrl: data.cancelUrl,
+      mode: "payment",
+      collectBillingAddress: true,
+      saveCardForLaterCharges: sayhiFlowEnabled(),
+      lineItemLabel: stripeLabel(price),
+      metadata: {
+        paymentId: payment.id,
+        holdId: holdIds[0],
+        holdIds: holdIds.join(","),
+        seatMapGroupId: groupId,
+        purpose: "booking",
+        purposeRefId: holdIds[0],
+        uid: userId,
+        bookingKind: "single",
+        ...(guest?.email ? { email: guest.email.trim().toLowerCase() } : {}),
+      },
+    });
+    await Promise.all([
+      updatePaymentStatus(payment.id, "pending", {
+        providerRefs: {
+          holdId: holdIds[0],
+          seatMapGroupId: groupId,
+          holdIds: holdIds.join(","),
+          stripeCheckoutSessionId: session.sessionId,
+        },
+      }),
+      ...holdIds.map((id) => db().collection("bookingHolds").doc(id).update({ stripeCheckoutSessionId: session.sessionId })),
+    ]);
+    logger.info("Seat-map checkout started", { groupId, days: holdIds.length, totalCents });
+
+    return {
+      kind: "checkout",
+      groupId,
+      holdIds,
+      holdSecret,
+      expiresAt,
+      paymentId: payment.id,
+      checkoutUrl: session.url,
+      price,
+      totalCents,
+    };
+  },
+);

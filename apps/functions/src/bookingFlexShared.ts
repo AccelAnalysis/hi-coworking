@@ -151,6 +151,20 @@ export type BookingQuote = {
   currency: string;
   deskChangePlanId?: string;
   segments?: [DeskSegment, DeskSegment];
+  /** Seat-map booking (CI-23): this day's itemized price, set server-side. */
+  seatMap?: {
+    model: string;
+    groupId: string;
+    dayIndex: number;
+    dayCount: number;
+    date: string;
+    duration: string;
+    tierId: string;
+    addOnIds: string[];
+    lines: Array<{ kind: string; id: string; label: string; cents: number }>;
+    dayTotalCents: number;
+    groupTotalCents: number;
+  };
 };
 
 export type ChoicePricing = Pick<
