@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { httpsCallable } from "firebase/functions";
-import { Check, ChevronDown, X } from "lucide-react";
+import { Check, ChevronDown, List, Map as MapIcon, X } from "lucide-react";
 import {
   SEAT_LOCATION_HINTS,
+  bookableSeatMapElements,
   currentSeatMapLayout,
   defaultSeatMapSettings,
   type SeatMapElement,
@@ -16,7 +17,7 @@ import {
 import { AppShell } from "@/components/AppShell";
 import { functions } from "@/lib/firebase";
 import { useAuth } from "@/lib/authContext";
-import { loadActiveSeatMap } from "@/lib/seatMapDesignStore";
+import { loadActiveSeatMap, loadSeatMapLayout } from "@/lib/seatMapDesignStore";
 import { HIG_LABEL, HIG_LINK, HIG_PRIMARY } from "@/components/forms/HigControls";
 import { SeatMapCanvas, type SeatState } from "./SeatMapCanvas";
 import { AMENITY_ICON_COMPONENTS, TierSwatch } from "./SeatMapSymbols";
@@ -44,6 +45,17 @@ import { INTENDED_USE_MAX } from "../../../../functions/src/providers/guestCheck
  */
 
 export const SEATMAP_HOLDS_STORAGE_KEY = "hi-coworking-seatmap-holds";
+
+/**
+ * Patterns adopted from Jonathan's reference picker (Nov 30, 2026):
+ *   - high-demand days are marked on the day strip (a tag, never a price)
+ *   - "Pick days" or "Date range" selection, and a one-tap "Just one day"
+ *   - Map or List view: the list is the same seats in reading order, for
+ *     phones and screen readers
+ *   - the map sits inside an error boundary with a reload action
+ * Left out on purpose: prices on the map (prices come after a seat is
+ * tapped), desk numbers, and per-time rates.
+ */
 
 type Availability = { resourceId: string; available: boolean; freeDays: string[] };
 type AvailabilityResult = { dates: string[]; duration: SeatMapDuration; resources: Availability[] };
@@ -112,6 +124,40 @@ function seatTitle(tier: SeatMapTierLook, item: SeatMapElement) {
   return item.kind === "room" ? tier.name : `${tier.name} seat`;
 }
 
+/** Where a seat is, in visitor words: the layout's own hint, else the catalog hint. */
+function seatHint(item: SeatMapElement) {
+  return item.hint || (item.resourceId && item.kind === "seat" ? SEAT_LOCATION_HINTS[item.resourceId] : undefined);
+}
+
+/** Days any active high-demand premium covers (all tiers or some). Tag only, no amount. */
+function highDemandDays(settings: SeatMapSettingsDoc, keys: string[]): Set<string> {
+  const out = new Set<string>();
+  for (const premium of settings.demandPremiums || []) {
+    if (!premium || !premium.active || !premium.startDate || !premium.endDate) continue;
+    for (const key of keys) if (key >= premium.startDate && key <= premium.endDate) out.add(key);
+  }
+  return out;
+}
+
+class MapBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch(error: unknown) {
+    console.error("Seat map failed to draw", error);
+  }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <div role="alert" className="flex min-h-48 flex-col items-center justify-center gap-3 px-6 py-10 text-center">
+        <p className="text-[15px] font-medium text-slate-700">The map didn&apos;t load.</p>
+        <button type="button" className={HIG_LINK} onClick={() => this.setState({ failed: false })}>Try again</button>
+      </div>
+    );
+  }
+}
+
 export default function SeatMapBookingV2() {
   const { user } = useAuth();
   const [settings, setSettings] = useState<SeatMapSettingsDoc>(() => defaultSeatMapSettings());
@@ -134,12 +180,27 @@ export default function SeatMapBookingV2() {
   const [quoting, setQuoting] = useState(false);
   const [step, setStep] = useState<"seat" | "details">("seat");
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [view, setView] = useState<"map" | "list">("map");
+  const [pickMode, setPickMode] = useState<"days" | "range">("days");
+  const [rangeStart, setRangeStart] = useState<string | null>(null);
+  /** ?layout=<id> shows a saved, non-active layout for review. Prices are local and checkout is off. */
+  const [layoutPreview, setLayoutPreview] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    void loadActiveSeatMap().then((state) => {
+    const requested = new URLSearchParams(window.location.search).get("layout");
+    void loadActiveSeatMap().then(async (state) => {
       if (cancelled) return;
       setSettings(state.settings);
+      if (requested && requested !== state.layout.id) {
+        const other = await loadSeatMapLayout(requested);
+        if (cancelled) return;
+        if (other) {
+          setLayout(other);
+          setLayoutPreview(other.name);
+          return;
+        }
+      }
       setLayout(state.layout);
     });
     return () => { cancelled = true; };
@@ -213,7 +274,7 @@ export default function SeatMapBookingV2() {
       const lines = seatMapReceiptLines(price);
       return { price, lines, membershipName: null, includedHoursApplied: 0, membershipSavingsCents: 0, accountCreditAppliedCents: 0, totalCents: sumReceiptLines(lines) };
     };
-    const run = preview ? Promise.resolve(local()) : quoteFn(request).then((result) => result.data);
+    const run = preview || layoutPreview ? Promise.resolve(local()) : quoteFn(request).then((result) => result.data);
     run
       .then((data) => { if (!cancelled) setQuote(data); })
       .catch((caught) => {
@@ -223,15 +284,38 @@ export default function SeatMapBookingV2() {
       })
       .finally(() => { if (!cancelled) setQuoting(false); });
     return () => { cancelled = true; };
-  }, [selected, dates, duration, addOnIds, preview, pricingConfig]);
+  }, [selected, dates, duration, addOnIds, preview, layoutPreview, pricingConfig]);
 
   function toggleDay(key: string) {
     setStep("seat");
+    if (pickMode === "range") {
+      // First tap starts the range, the second fills every open weekday up to it.
+      if (!rangeStart || key <= rangeStart) {
+        setRangeStart(key);
+        setDates([key]);
+        return;
+      }
+      const span = days.map((day) => day.key).filter((item) => item >= rangeStart && item <= key).slice(0, SEAT_MAP_MAX_DAYS);
+      setDates(span);
+      setRangeStart(null);
+      return;
+    }
     setDates((current) => {
       if (current.includes(key)) return current.filter((item) => item !== key);
       if (current.length >= SEAT_MAP_MAX_DAYS) return current;
       return [...current, key].sort();
     });
+  }
+
+  function choosePickMode(mode: "days" | "range") {
+    setPickMode(mode);
+    setRangeStart(null);
+  }
+
+  function justOneDay() {
+    setDates((current) => current.slice(0, 1));
+    setRangeStart(null);
+    setStep("seat");
   }
 
   function choose(item: SeatMapElement) {
@@ -246,6 +330,14 @@ export default function SeatMapBookingV2() {
     setSheetOpen(false);
     setStep("seat");
   }
+
+  const busyDays = useMemo(() => highDemandDays(settings, days.map((day) => day.key)), [settings, days]);
+  const listSeats = useMemo(() => bookableSeatMapElements(layout).filter((item) => !item.staffOnly), [layout]);
+  const seatLabel = (item: SeatMapElement, state: SeatState) => {
+    const tier = tierOf(settings, item);
+    const status = state === "unavailable" ? "taken" : state === "selected" ? "selected" : "open";
+    return [seatTitle(tier, item), seatHint(item), status].filter(Boolean).join(", ");
+  };
 
   const tiersOnMap = settings.tiers.filter((tier) =>
     layout.elements.some((item) => item.tierId === tier.id && item.resourceId && !item.staffOnly));
@@ -263,7 +355,7 @@ export default function SeatMapBookingV2() {
       quote={quote}
       quoting={quoting}
       quoteError={quoteError}
-      preview={preview}
+      preview={preview || Boolean(layoutPreview)}
       signedIn={Boolean(user)}
       step={step}
       onStep={setStep}
@@ -284,30 +376,66 @@ export default function SeatMapBookingV2() {
       <div className="bg-[#F5F6F8]">
         <div className="mx-auto max-w-[1360px] px-4 pb-32 pt-8 sm:px-6 lg:pb-12">
           <h1 className="font-display text-[34px] font-semibold leading-tight text-[#101D4B] sm:text-[40px]">Pick your seat</h1>
+          {layoutPreview ? (
+            <p className="mt-3 inline-flex rounded-full bg-amber-50 px-3 py-1.5 text-[13px] font-medium text-amber-900" data-testid="layout-preview">
+              Layout preview: {layoutPreview}. Visitors don&apos;t see this layout yet, and checkout is off.
+            </p>
+          ) : null}
 
           {/* 1. When */}
           <section aria-labelledby="when-label" className="mt-5 rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-5">
             <h2 id="when-label" className="sr-only">Days and time</h2>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div role="radiogroup" aria-label="How to pick days" className="inline-flex rounded-full bg-slate-100 p-1">
+                {([["days", "Pick days"], ["range", "Date range"]] as const).map(([value, text]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    role="radio"
+                    aria-checked={pickMode === value}
+                    onClick={() => choosePickMode(value)}
+                    className={`min-h-9 rounded-full px-3.5 text-[13px] transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#101D4B] ${
+                      pickMode === value ? "bg-white font-semibold text-[#101D4B] shadow-sm" : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    {text}
+                  </button>
+                ))}
+              </div>
+              <p className="text-[13px] text-slate-600" aria-live="polite">
+                {pickMode === "range" && rangeStart ? "Now tap the last day." : dates.length > 1 ? `${dates.length} days` : pickMode === "range" ? "Tap the first day." : "Tap one or more days."}
+                {dates.length > 1 ? (
+                  <button type="button" onClick={justOneDay} className={`${HIG_LINK} ml-3`}>Just one day</button>
+                ) : null}
+              </p>
+            </div>
             <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="group" aria-label="Days. Choose one or more.">
               {days.map((day) => {
                 const on = dates.includes(day.key);
+                const busy = busyDays.has(day.key);
                 return (
                   <button
                     key={day.key}
                     type="button"
                     aria-pressed={on}
                     onClick={() => toggleDay(day.key)}
-                    className={`flex min-h-[60px] min-w-[56px] shrink-0 flex-col items-center justify-center rounded-xl border text-center transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#101D4B] focus-visible:ring-offset-2 active:scale-[0.97] ${
+                    className={`relative flex min-h-[60px] min-w-[56px] shrink-0 flex-col items-center justify-center rounded-xl border text-center transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#101D4B] focus-visible:ring-offset-2 active:scale-[0.97] ${
                       on ? "border-[#101D4B] bg-[#101D4B] text-white" : "border-slate-200 bg-white text-slate-800 hover:border-slate-400"
                     }`}
                   >
                     <span className={`text-[11px] font-semibold uppercase tracking-wide ${on ? "text-white/75" : "text-slate-500"}`}>{day.weekday}</span>
                     <span className="text-lg font-semibold leading-none">{day.day}</span>
-                    <span className="sr-only">{day.month}</span>
+                    <span className="sr-only">{day.month}{busy ? ", high demand" : ""}</span>
+                    {busy ? <span aria-hidden="true" className={`absolute right-1.5 top-1.5 h-2 w-2 rounded-full ${on ? "bg-amber-300" : "bg-amber-500"}`} /> : null}
                   </button>
                 );
               })}
             </div>
+            {busyDays.size ? (
+              <p className="mt-2 flex items-center gap-1.5 text-xs text-slate-500" data-testid="high-demand-key">
+                <span aria-hidden="true" className="h-2 w-2 rounded-full bg-amber-500" />High-demand day. The seat price shows it.
+              </p>
+            ) : null}
             <div role="radiogroup" aria-label="Time" className="mt-4 grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1">
               {DURATIONS.map((option) => {
                 const on = duration === option.value;
@@ -333,25 +461,86 @@ export default function SeatMapBookingV2() {
           <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
             {/* 2. Map */}
             <section aria-label="Seat map" className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white">
-              <div className="overflow-x-auto">
-                <div className="min-w-[820px] p-3 lg:min-w-0">
-                  <SeatMapCanvas
-                    layout={layout}
-                    tiers={settings.tiers}
-                    mode="book"
-                    stateFor={stateFor}
-                    onSelect={choose}
-                    labelFor={(item, state) => {
-                      const tier = tierOf(settings, item);
-                      const hint = item.resourceId ? SEAT_LOCATION_HINTS[item.resourceId] : undefined;
-                      const status = state === "unavailable" ? "taken" : state === "selected" ? "selected" : "open";
-                      return [seatTitle(tier, item), hint, status].filter(Boolean).join(", ");
-                    }}
-                    title="Floor plan. Tap a seat."
-                  />
+              <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-3 py-2">
+                <h2 className="px-1 text-[15px] font-semibold text-slate-800">{view === "map" ? "Floor plan" : "Seats"}</h2>
+                <div role="radiogroup" aria-label="View" className="inline-flex rounded-full bg-slate-100 p-1">
+                  {([["map", "Map", MapIcon], ["list", "List", List]] as const).map(([value, text, Icon]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      role="radio"
+                      aria-checked={view === value}
+                      onClick={() => setView(value)}
+                      className={`inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 text-[13px] transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#101D4B] ${
+                        view === value ? "bg-white font-semibold text-[#101D4B] shadow-sm" : "text-slate-600 hover:text-slate-900"
+                      }`}
+                      data-testid={`view-${value}`}
+                    >
+                      <Icon className="h-4 w-4" aria-hidden="true" />{text}
+                    </button>
+                  ))}
                 </div>
               </div>
-              <p className="border-t border-slate-100 px-4 pt-2 text-xs text-slate-500 lg:hidden" aria-hidden="true">Swipe the map to see the whole space →</p>
+              {view === "map" ? (
+                <>
+                  <MapBoundary>
+                    <div className="overflow-x-auto">
+                      <div className="min-w-[820px] p-3 lg:min-w-0">
+                        <SeatMapCanvas
+                          layout={layout}
+                          tiers={settings.tiers}
+                          mode="book"
+                          stateFor={stateFor}
+                          onSelect={choose}
+                          labelFor={seatLabel}
+                          title="Floor plan. Tap a seat."
+                        />
+                      </div>
+                    </div>
+                  </MapBoundary>
+                  <p className="border-t border-slate-100 px-4 pt-2 text-xs text-slate-500 lg:hidden" aria-hidden="true">Swipe the map to see the whole space, or use List →</p>
+                </>
+              ) : (
+                <ul className="divide-y divide-slate-100" data-testid="seat-list">
+                  {listSeats.map((item) => {
+                    const state = stateFor(item);
+                    const tier = tierOf(settings, item);
+                    const taken = state === "unavailable" || state === "hidden";
+                    const amenities = (item.amenityIds || [])
+                      .map((id) => settings.amenities.find((amenity) => amenity.id === id))
+                      .filter((amenity): amenity is SeatMapSettingsDoc["amenities"][number] => Boolean(amenity));
+                    return (
+                      <li key={item.id}>
+                        <button
+                          type="button"
+                          disabled={taken}
+                          aria-pressed={state === "selected"}
+                          aria-label={seatLabel(item, state)}
+                          onClick={() => choose(item)}
+                          className={`flex min-h-[60px] w-full items-center gap-3 px-4 py-3 text-left transition-colors duration-150 focus:outline-none focus-visible:bg-slate-50 ${
+                            state === "selected" ? "bg-[#101D4B]/[0.05]" : taken ? "cursor-not-allowed opacity-55" : "hover:bg-slate-50"
+                          }`}
+                        >
+                          <TierSwatch tier={tier} size={24} />
+                          <span className="min-w-0 flex-1">
+                            <span className="block text-[15px] font-semibold text-slate-900">{seatTitle(tier, item)}</span>
+                            <span className="block truncate text-[13px] text-slate-500">{seatHint(item) || (item.kind === "room" ? "Whole room" : "")}</span>
+                          </span>
+                          <span className="hidden items-center gap-1.5 text-slate-500 sm:flex" aria-hidden="true">
+                            {amenities.slice(0, 5).map((amenity) => {
+                              const Icon = AMENITY_ICON_COMPONENTS[amenity.icon];
+                              return Icon ? <Icon key={amenity.id} className="h-4 w-4" /> : null;
+                            })}
+                          </span>
+                          <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${state === "selected" ? "bg-[#101D4B] text-white" : taken ? "bg-slate-100 text-slate-500" : "bg-emerald-50 text-emerald-800"}`}>
+                            {state === "selected" ? "Selected" : taken ? "Taken" : "Open"}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
               <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-slate-100 px-4 py-3 text-[13px] text-slate-600 max-lg:border-t-0" aria-label="Key">
                 {tiersOnMap.map((tier) => (
                   <span key={tier.id} className="inline-flex items-center gap-1.5"><TierSwatch tier={tier} size={18} />{tier.name}</span>
@@ -425,7 +614,7 @@ function SeatPanel({
   onClose: () => void;
 }) {
   const tier = tierOf(settings, item);
-  const hint = item.resourceId ? SEAT_LOCATION_HINTS[item.resourceId] : undefined;
+  const hint = seatHint(item);
   const amenities = (item.amenityIds || [])
     .map((id) => settings.amenities.find((amenity) => amenity.id === id))
     .filter((amenity): amenity is SeatMapSettingsDoc["amenities"][number] => Boolean(amenity));

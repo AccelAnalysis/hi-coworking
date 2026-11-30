@@ -1,6 +1,7 @@
 import { doc, getDoc, setDoc } from "firebase/firestore";
 import {
   SEAT_MAP_SETTINGS_DOC,
+  builtinSeatMapLayout,
   currentSeatMapLayout,
   defaultSeatMapSettings,
   normalizeSeatMapLayout,
@@ -34,15 +35,15 @@ export async function loadSeatMapSettings(): Promise<{ settings: SeatMapSettings
   }
 }
 
+/** A saved layout, or a built-in one (current setup, Jonathan's rearranged plan) not saved yet. */
 export async function loadSeatMapLayout(layoutId: string): Promise<SeatMapLayoutDoc | null> {
-  const builtin = currentSeatMapLayout();
   try {
     const snap = await getDoc(doc(db, "siteSettings", seatMapLayoutDocId(layoutId)));
     if (snap.exists()) return normalizeSeatMapLayout({ ...snap.data(), id: layoutId }, layoutId);
   } catch {
     // fall through to the built-in plan
   }
-  return layoutId === builtin.id ? builtin : null;
+  return builtinSeatMapLayout(layoutId);
 }
 
 /** The layout visitors see: the active one, or the built-in current setup. */
