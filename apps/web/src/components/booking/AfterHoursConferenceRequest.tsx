@@ -26,7 +26,7 @@ const requestSlot = httpsCallable<
 >(functions, "booking_requestAfterHoursConference");
 
 /**
- * Evening and weekend windows for a date, with the server's price and live
+ * Evening and Saturday windows for a date, with the server's price and live
  * availability (booking_listAfterHoursConferenceSlots).
  */
 export function useAfterHoursConferenceSlots(date: string, enabled: boolean) {

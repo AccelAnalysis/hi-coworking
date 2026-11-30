@@ -18,8 +18,9 @@ describe("conference room time-range picker", () => {
     const monday = conferenceWindowsForDate("2030-01-07");
     expect(monday.filter((w) => w.booking === "instant").map((w) => `${w.start}-${w.end}`)).toEqual(["08:00-12:00", "13:00-17:00"]);
     const evening = monday.filter((w) => w.booking === "request");
-    expect(evening[0]).toMatchObject({ start: "17:00", end: "21:00" });
-    expect(evening.at(-1)).toMatchObject({ start: "20:00", end: "24:00", timeLabel: "8:00 PM–12:00 AM" });
+    expect(evening.map((w) => w.start)).toEqual(["17:00", "18:00", "19:00"]);
+    expect(evening.at(-1)).toMatchObject({ start: "19:00", end: "23:00", timeLabel: "7:00 PM–11:00 PM" });
+    expect(monday.map((w) => w.start)).toEqual(["08:00", "13:00", "17:00", "18:00", "19:00"]);
     for (const w of monday) {
       expect(w.endMinutes - w.startMinutes).toBe(CONFERENCE_MEETING_HOURS * 60);
       if (w.booking === "request") expect(validateAfterHoursConferenceWindow("2030-01-07", w.start, w.end).ok).toBe(true);
@@ -29,7 +30,11 @@ describe("conference room time-range picker", () => {
     expect([...starts].sort((a, b) => a - b)).toEqual(starts);
   });
 
-  it("offers only by-request windows on weekends", () => {
+  it("offers nothing on Sundays", () => {
+    expect(conferenceWindowsForDate("2030-01-06")).toEqual([]);
+  });
+
+  it("offers only by-request windows on Saturdays", () => {
     const saturday = conferenceWindowsForDate("2030-01-05");
     expect(saturday.every((w) => w.booking === "request")).toBe(true);
     expect(saturday.map((w) => w.start)).toEqual(["08:00", "12:00", "13:00", "16:00", "17:00"]);

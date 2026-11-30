@@ -6,6 +6,7 @@ import {
   priceDeskSegments,
   pricePrivateOffice,
   priceUpgradeToFullDay,
+  afterHoursSlotsForDate,
   validateAfterHoursConferenceWindow,
   afterHoursSlotsOverlap,
   type DeskPricingPlan,
@@ -467,12 +468,23 @@ describe("same-day full-day upgrade deltas", () => {
 });
 
 describe("evening and weekend conference slots", () => {
-  it("accepts flexible weekday evening 4-hour starts at or after 5:00 PM", () => {
+  it("accepts weekday evening starts at 5, 6 and 7 PM only", () => {
     expect(shared.validateAfterHoursConferenceWindow("2030-01-03", "17:00", "21:00").ok).toBe(true);
-    expect(shared.validateAfterHoursConferenceWindow("2030-01-03", "17:30", "21:30").ok).toBe(true);
     expect(shared.validateAfterHoursConferenceWindow("2030-01-03", "18:00", "22:00").ok).toBe(true);
+    expect(shared.validateAfterHoursConferenceWindow("2030-01-03", "19:00", "23:00").ok).toBe(true);
+    expect(shared.validateAfterHoursConferenceWindow("2030-01-03", "17:30", "21:30").ok).toBe(false);
+    expect(shared.validateAfterHoursConferenceWindow("2030-01-03", "20:00", "24:00").ok).toBe(false);
     expect(shared.validateAfterHoursConferenceWindow("2030-01-03", "16:30", "20:30").ok).toBe(false);
     expect(shared.validateAfterHoursConferenceWindow("2030-01-03", "17:00", "20:00").ok).toBe(false);
+    expect(validateAfterHoursConferenceWindow("2030-01-03", "17:30", "21:30").ok).toBe(false);
+    expect(validateAfterHoursConferenceWindow("2030-01-03", "19:00", "23:00").ok).toBe(true);
+  });
+
+  it("offers nothing on Sundays, in shared and functions", () => {
+    expect(shared.afterHoursSlotsForDate("2030-01-06")).toEqual([]);
+    expect(afterHoursSlotsForDate("2030-01-06")).toEqual([]);
+    expect(shared.validateAfterHoursConferenceWindow("2030-01-06", "08:00", "12:00").ok).toBe(false);
+    expect(validateAfterHoursConferenceWindow("2030-01-06", "08:00", "12:00").ok).toBe(false);
   });
 
   it("accepts the exact weekend options and enforces the PM/evening overlap rule", () => {

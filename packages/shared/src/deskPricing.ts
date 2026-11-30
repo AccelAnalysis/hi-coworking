@@ -375,6 +375,8 @@ export const WEEKEND_CONFERENCE_SLOTS: readonly AfterHoursConferenceSlot[] = [
 ];
 
 export const WEEKDAY_EVENING_EARLIEST_START_MINUTES = hm(17);
+/** Weekday evening starts: on the hour, 5, 6 and 7 PM (Jonathan, CI-25, Nov 30 2026). */
+export const WEEKDAY_EVENING_START_MINUTES: readonly number[] = [hm(17), hm(18), hm(19)];
 export const AFTER_HOURS_SLOT_DURATION_MINUTES = AFTER_HOURS_CONFERENCE_SLOT_HOURS * 60;
 
 export function parseClockToMinutes(value: string): number | undefined {
@@ -410,12 +412,11 @@ export function windowsOverlapMinutes(
 }
 
 /**
- * Weekday evening starts are flexible in 30-minute steps from 5:00 PM,
- * lasting exactly 4 hours, and must end by midnight the same calendar day.
+ * Weekday evening starts: 5:00, 6:00 or 7:00 PM, lasting exactly 4 hours.
  */
 export function weekdayEveningConferenceSlots(): AfterHoursConferenceSlot[] {
   const slots: AfterHoursConferenceSlot[] = [];
-  for (let start = WEEKDAY_EVENING_EARLIEST_START_MINUTES; start + AFTER_HOURS_SLOT_DURATION_MINUTES <= 24 * 60; start += 30) {
+  for (const start of WEEKDAY_EVENING_START_MINUTES) {
     const end = start + AFTER_HOURS_SLOT_DURATION_MINUTES;
     slots.push(slot(
       `weekday_evening_${clock(start).replace(":", "")}`,
@@ -428,7 +429,16 @@ export function weekdayEveningConferenceSlots(): AfterHoursConferenceSlot[] {
   return slots;
 }
 
+/** True for a Sunday "YYYY-MM-DD" (calendar date). The meeting room is not offered on Sundays. */
+export function isSundayDateKey(date: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  if (!match) return false;
+  return new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12, 0, 0)).getUTCDay() === 0;
+}
+
+/** Saturday: the fixed weekend options. Sunday: none. Weekdays: 5, 6 or 7 PM starts. */
 export function afterHoursSlotsForDate(date: string): AfterHoursConferenceSlot[] {
+  if (isSundayDateKey(date)) return [];
   return isWeekendDateKey(date) ? [...WEEKEND_CONFERENCE_SLOTS] : weekdayEveningConferenceSlots();
 }
 
@@ -449,15 +459,18 @@ export function validateAfterHoursConferenceWindow(
   const candidates = afterHoursSlotsForDate(date);
   const found = candidates.find((item) => item.startMinutes === startMinutes && item.endMinutes === endMinutes);
   if (!found) {
+    if (isSundayDateKey(date)) {
+      return { ok: false, message: "The meeting room is not available on Sundays." };
+    }
     if (isWeekendDateKey(date)) {
       return {
         ok: false,
-        message: "Weekend conference slots are 8:00 AM–12:00 PM, 12:00 PM–4:00 PM or 1:00 PM–5:00 PM, and 4:00 PM–8:00 PM or 5:00 PM–9:00 PM.",
+        message: "On Saturdays the meeting room starts at 8:00 AM, 12:00 PM, 1:00 PM, 4:00 PM or 5:00 PM, for 4 hours.",
       };
     }
     return {
       ok: false,
-      message: "Weekday evening conference slots start at 5:00 PM or later, last exactly 4 hours, and must end by midnight.",
+      message: "Weekday evening meetings start at 5:00 PM, 6:00 PM or 7:00 PM and last 4 hours.",
     };
   }
   return { ok: true, slot: found };

@@ -27,6 +27,7 @@ import {
   DESK_DURATION_PRESETS,
   conferenceWindowsForDate,
   formatUsdCents,
+  isSundayDateKey,
   MEMBERSHIP_TIERS,
   SEAT_CATALOG,
   STAFF_ONLY_SEAT_RESOURCE_ID,
@@ -860,7 +861,7 @@ export default function BookingExperienceWithDeskChange() {
               <span>
                 <span className="block text-lg font-semibold">Meeting room</span>
                 <span className={`mt-1 block text-sm leading-6 ${intent === "MEETING" ? "text-slate-300" : "text-slate-600"}`}>
-                  Seats {CONFERENCE_ROOM_CONFIG.maxCapacity}. Book {CONFERENCE_MEETING_HOURS} hours on a weekday, evening, or weekend.
+                  Seats {CONFERENCE_ROOM_CONFIG.maxCapacity}. Book {CONFERENCE_MEETING_HOURS} hours on a weekday, an evening, or a Saturday.
                 </span>
               </span>
             </button>
@@ -874,7 +875,7 @@ export default function BookingExperienceWithDeskChange() {
                 <h2 className="text-xl font-semibold text-slate-950">2. When do you need it?</h2>
                 <p id="booking-hours-note" className="mt-1 text-sm text-slate-600">
                   {intent === "MEETING"
-                    ? `Meetings run ${CONFERENCE_MEETING_HOURS} hours. Weekdays from 8 AM to 5 PM book right away; evenings and weekends are by request.`
+                    ? `Meetings run ${CONFERENCE_MEETING_HOURS} hours. Weekdays from 8 AM to 5 PM book right away; evenings and Saturdays are by request.`
                     : `${BOOKING_HOURS_MESSAGE} Times come from the current operating calendar, including closures.`}
                 </p>
               </div>
@@ -969,7 +970,9 @@ export default function BookingExperienceWithDeskChange() {
               <div className="mt-4 flex flex-col gap-3 border-l-2 border-slate-300 pl-4 sm:flex-row sm:items-center sm:justify-between">
                 <p id="booking-day-status" role="status" className="text-sm text-slate-600">
                   {intent === "MEETING"
-                    ? afterHours.error || "No meeting times are open on this date. Choose another date."
+                    ? afterHours.error || (isSundayDateKey(dateValue)
+                      ? "The meeting room isn't available on Sundays. Choose another date."
+                      : "No meeting times are open on this date. Choose another date.")
                     : closedDayMessage(dateValue, schedule)}
                 </p>
                 <button
