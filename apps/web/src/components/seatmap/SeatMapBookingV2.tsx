@@ -122,8 +122,31 @@ function tierOf(settings: SeatMapSettingsDoc, item: SeatMapElement): SeatMapTier
   return settings.tiers.find((tier) => tier.id === item.tierId) || settings.tiers[0];
 }
 
+/** The seat number on the map (e.g. the D numbers). Shown on the map and in the sheet, never on the pricing page. */
+function seatCode(item: SeatMapElement): string | undefined {
+  const code = item.kind === "room" ? item.code : item.code || item.label;
+  return code && /^[A-Z]{1,3}\d{1,3}$/.test(code) ? code : undefined;
+}
+
 function seatTitle(tier: SeatMapTierLook, item: SeatMapElement) {
-  return item.kind === "room" ? tier.name : `${tier.name} seat`;
+  const name = item.kind === "room" ? tier.name : `${tier.name} seat`;
+  const code = seatCode(item);
+  return code ? `${code} · ${name}` : name;
+}
+
+/** The map's numbered dot, reused in the list and the seat sheet. Falls back to the tier swatch. */
+function SeatBadge({ tier, item, size }: { tier: SeatMapTierLook; item: SeatMapElement; size: number }) {
+  const code = seatCode(item);
+  if (!code) return <TierSwatch tier={tier} size={size} />;
+  return (
+    <span
+      aria-hidden="true"
+      className="inline-flex shrink-0 items-center justify-center rounded-full border-[2.5px] bg-white font-bold"
+      style={{ width: size, height: size, borderColor: tier.color, color: tier.color, fontSize: Math.round(size * 0.36) }}
+    >
+      {code}
+    </span>
+  );
 }
 
 /** Where a seat is, in visitor words: the layout's own hint, else the catalog hint. */
@@ -531,7 +554,7 @@ export default function SeatMapBookingV2() {
                             state === "selected" ? "bg-[#101D4B]/[0.05]" : taken ? "cursor-not-allowed opacity-55" : "hover:bg-slate-50"
                           }`}
                         >
-                          <TierSwatch tier={tier} size={24} />
+                          <SeatBadge tier={tier} item={item} size={32} />
                           <span className="min-w-0 flex-1">
                             <span className="block text-[15px] font-semibold text-slate-900">{seatTitle(tier, item)}</span>
                             <span className="block truncate text-[13px] text-slate-500">{seatHint(item) || (item.kind === "room" ? "Whole room" : "")}</span>
@@ -693,7 +716,7 @@ function SeatPanel({
   return (
     <div className="p-5" data-testid="seat-panel-content" data-resource-id={item.resourceId}>
       <div className="flex items-start gap-3">
-        <TierSwatch tier={tier} size={36} />
+        <SeatBadge tier={tier} item={item} size={40} />
         <div className="min-w-0 flex-1">
           <h2 className="font-display text-[22px] font-semibold leading-tight text-[#101D4B]">{seatTitle(tier, item)}</h2>
           <p className="mt-0.5 text-sm text-slate-600">{[hint, `${durationLabel} · ${daysLabel}`].filter(Boolean).join(" · ")}</p>
