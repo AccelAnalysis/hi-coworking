@@ -61,7 +61,7 @@ export function HomePage() {
                 href="/pricing"
                 className="inline-flex items-center justify-center px-6 py-3 rounded-full font-medium bg-white/80 backdrop-blur-sm text-slate-900 border border-slate-200 hover:bg-white hover:shadow-md shadow-lg shadow-slate-200/50 transition-all duration-300"
               >
-                View Pricing
+                View Membership
               </Link>
             </div>
               </>

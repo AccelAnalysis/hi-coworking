@@ -18,10 +18,10 @@ describe("membership copy on /my-hi", () => {
       "Book any open desk at guest rates, from $17.50/hr. Book up to 14 days ahead.",
     );
     expect(membershipSummary(tier("coworking"))).toBe(
-      "36 desk hours included each month on D1–D4, then 20% off guest rates. Book up to 90 days ahead.",
+      "36 desk hours included each month on Basic and Window sit-stand seats, then 20% off guest rates. Book up to 90 days ahead.",
     );
     expect(membershipSummary(tier("coworking_plus"))).toBe(
-      "54 desk hours included each month on D1–D6, then 30% off guest rates. Book up to 90 days ahead.",
+      "54 desk hours included each month on every seat tier, then 30% off guest rates. Book up to 90 days ahead.",
     );
     for (const t of MEMBERSHIP_TIERS) expect(membershipSummary(t)).not.toMatch(/undefined|NaN|\b0 coworking/);
     expect(hourlyRate(1750)).toBe("$17.50/hr");

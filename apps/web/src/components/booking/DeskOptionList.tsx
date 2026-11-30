@@ -5,6 +5,7 @@ import {
   SEAT_AMENITY_LABELS,
   SEAT_TIERS,
   accessibleSeatName,
+  seatLocationHint,
   getSeatByResourceId,
   visibleGuestRates,
   visibleMemberOverage,
@@ -92,7 +93,7 @@ export function catalogCopy(resourceId: string, fallbackName: string): {
     return { title: fallbackName, accessibleName: fallbackName };
   }
   return {
-    title: `${seat.displayId} · ${SEAT_TIERS[seat.tierId].name}`,
+    title: `${SEAT_TIERS[seat.tierId].name} seat`,
     seat,
     accessibleName: accessibleSeatName(resourceId),
   };
@@ -117,10 +118,11 @@ export function DeskOptionList({
         const selected = selectedResourceId === option.resourceId;
         const selectable = option.available && !option.staffOnly && !loadingQuote;
         const copy = catalogCopy(option.resourceId, option.name);
-        const title = showCatalogDetails ? copy.title : option.name;
+        // Visitors see the seat tier, never a desk number (Jonathan, Nov 30, 2026).
+        const title = copy.seat ? copy.title : option.name;
         const accessible = showCatalogDetails
           ? `${copy.accessibleName}, ${statusLabel(option)}`
-          : `${option.name}, ${statusLabel(option)}`;
+          : `${title}, ${statusLabel(option)}`;
         return (
           <button
             key={option.resourceId}
@@ -148,6 +150,11 @@ export function DeskOptionList({
               <span className="text-xs font-semibold uppercase tracking-wide">{statusLabel(option)}</span>
             </div>
             <p className="mt-4 font-semibold">{title}</p>
+            {copy.seat && seatLocationHint(option.resourceId) ? (
+              <p className={`text-sm ${selected ? "text-white/80" : selectable ? "text-slate-600" : "text-slate-400"}`}>
+                {seatLocationHint(option.resourceId)}
+              </p>
+            ) : null}
             {showCatalogDetails && copy.seat ? (
               <>
                 {option.staffOnly ? (

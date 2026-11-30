@@ -11,20 +11,16 @@ import {
 const read = (path: string) => readFileSync(path, "utf8");
 
 describe("Phase 2 booking and pricing UI", () => {
-  it("lists private office rates on the pricing page and books from /book", () => {
+  it("keeps private office rates; the Membership page shows plans only (Nov 30, 2026)", () => {
     const pricing = read("apps/web/src/app/pricing/page.tsx");
-    expect(pricing).toMatch(/PRIVATE_OFFICE_RATES/);
-    expect(pricing).toContain('data-testid="private-office-rates"');
-    expect(pricing).toContain("/book?resource=private-office");
     expect(PRIVATE_OFFICE_RATES).toMatchObject({
       guestHourlyCents: 3900,
       guestHalfDayCents: 9900,
       guestDayCents: 14900,
     });
-    expect(pricing).toContain("/book?resource=mode-conference#after-hours");
-    expect(pricing).toContain("officeOffered");
-    expect(pricing).toContain("conferenceOffered");
-    expect(pricing).toContain("useResourceOffering");
+    expect(pricing).not.toContain('data-testid="private-office-rates"');
+    expect(pricing).not.toContain('data-testid="desk-rate-table"');
+    expect(pricing).not.toContain("conferenceOffered");
   });
 
   it("adds the office to the floor-plan picker and the booking flow", () => {

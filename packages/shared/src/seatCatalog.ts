@@ -415,12 +415,30 @@ export function buildSeatMapSpots(
   });
 }
 
+/**
+ * Where each seat sits, for visitors. Desk numbers are not shown to visitors
+ * (Jonathan, Nov 30, 2026), so same-tier seats are told apart by place.
+ */
+export const SEAT_LOCATION_HINTS: Record<string, string> = {
+  "seat-1": "Table, left end",
+  "seat-2": "Table, right end",
+  "seat-3": "Window row, far left",
+  "seat-4": "Window row, left of center",
+  "seat-5": "Window row, right of center",
+  "seat-6": "Window row, far right",
+  "seat-7": "Reception",
+};
+
+export function seatLocationHint(resourceId: string): string | undefined {
+  return SEAT_LOCATION_HINTS[resourceId];
+}
+
 export function accessibleSeatName(resourceId: string): string {
   const seat = getSeatByResourceId(resourceId);
   if (!seat) return resourceId;
   const tier = SEAT_TIERS[seat.tierId];
   const amenities = seat.amenities.map((item) => SEAT_AMENITY_LABELS[item]).join(", ");
-  const parts = [seat.displayId, tier.name];
+  const parts = [`${tier.name} seat`, SEAT_LOCATION_HINTS[resourceId] || seat.displayId];
   if (tier.shortLabel && tier.shortLabel !== tier.name) parts.push(tier.shortLabel);
   if (amenities) parts.push(amenities);
   if (seat.staffOnly) parts.push("staff only");

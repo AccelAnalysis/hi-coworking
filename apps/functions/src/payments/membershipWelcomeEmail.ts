@@ -56,8 +56,8 @@ export function planHighlights(tier: MembershipTier): string[] {
   const lines: string[] = [];
   if (tier.includedHoursPerMonth > 0) {
     const seats = tier.includedSeatTiers.includes("equipped")
-      ? "Basic, Window, and Equipped desks (D1–D6)"
-      : "Basic and Window desks (D1–D4)";
+      ? "Basic, Window sit-stand, and Equipped desks"
+      : "Basic and Window sit-stand desks";
     lines.push(`${tier.includedHoursPerMonth} desk hours included every month on ${seats}`);
     lines.push(`Extra desk time at ${tier.overageDiscountPercent}% off guest rates, never more than the half-day or day price`);
     lines.push("Wi-Fi and shared amenities when you work from the space");

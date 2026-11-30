@@ -131,11 +131,11 @@ describe("membership welcome email copy", () => {
   it("states included hours and the member rate for coworking plans", () => {
     const member = renderMembershipWelcomeEmail({ planId: "coworking", origin: ORIGIN })!.text;
     expect(member).toContain("($159/month)");
-    expect(member).toContain("36 desk hours included every month on Basic and Window desks (D1–D4)");
+    expect(member).toContain("36 desk hours included every month on Basic and Window sit-stand desks");
     expect(member).toContain("Extra desk time at 20% off guest rates, never more than the half-day or day price");
     const plus = renderMembershipWelcomeEmail({ planId: "coworking_plus", origin: ORIGIN })!.text;
     expect(plus).toContain("($289/month)");
-    expect(plus).toContain("54 desk hours included every month on Basic, Window, and Equipped desks (D1–D6)");
+    expect(plus).toContain("54 desk hours included every month on Basic, Window sit-stand, and Equipped desks");
     expect(plus).toContain("Extra desk time at 30% off guest rates");
   });
 

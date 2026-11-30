@@ -110,7 +110,7 @@ export function SeatMapPicker({
           <h2 className="font-display text-xl font-semibold text-[#101D4B] sm:text-2xl">{officeOffered ? "3. Choose a desk or the private office" : "3. Choose a desk"}</h2>
           <p className="mt-1 text-sm leading-6 text-slate-600">
             {officeOffered
-              ? "Pick a desk or the right-hand private office for the full stay. Booking the office leaves D1 unsold; D2–D6 stay available. Up to 4 hours never costs more than the half-day price, and longer stays never more than the day price."
+              ? "Pick a desk or the right-hand private office for the full stay. Booking the office closes one conference-table seat. Up to 4 hours never costs more than the half-day price, and longer stays never more than the day price."
               : "Pick a desk for the full stay. Up to 4 hours never costs more than the half-day price, and longer stays never more than the day price."}
           </p>
         </div>
@@ -302,7 +302,7 @@ function SeatSummary({
         <p className="mt-3 text-xs font-semibold text-slate-800">{available ? "Available" : "Unavailable"}</p>
         <p className="mt-1 text-sm text-[#4A5585]">{[rates.halfDay ? `${rates.halfDay} half day` : null, rates.day ? `${rates.day} day` : null, rates.hourly ? `${rates.hourly}/hr` : null].filter(Boolean).join(" · ")}</p>
         <p className="mt-4 text-xs leading-5 text-slate-500">
-          Weekday full days are offered. This room does not use membership desk hours. Booking it leaves D1 unsold; D2–D6 stay available.
+          Weekday full days are offered. This room does not use membership desk hours. Booking it closes one conference-table seat.
         </p>
         {summary ? <div className="mt-5 border-t border-slate-100 pt-5">{summary}</div> : null}
       </div>
@@ -315,7 +315,7 @@ function SeatSummary({
         <p className="text-xs font-medium text-slate-500">Selected space</p>
         <h3 className="font-display mt-1 text-xl font-semibold text-[#101D4B]">{officeOffered ? "Choose a desk or the private office" : "Choose a desk"}</h3>
         <p className="mt-2 text-sm leading-6 text-slate-600">
-          {availableCount} available desk{availableCount === 1 ? "" : "s"} for this time. D7 is the reception desk and stays staff-only.{officeOffered ? " The private office is booked on its own and leaves D1 unsold." : ""}
+          {availableCount} available desk{availableCount === 1 ? "" : "s"} for this time. The reception desk is staff-only.{officeOffered ? " The private office is booked on its own and closes one conference-table seat." : ""}
         </p>
       </div>
     );
@@ -350,7 +350,7 @@ function officeBlockReason(availability: SeatAvailability[]) {
   const desk1 = availability.find((item) => item.resourceId === "seat-1");
   const conference = availability.find((item) => item.resourceId === "mode-conference");
   if (conference && !conference.available) return "Unavailable because the conference room is in use.";
-  if (desk1 && !desk1.available) return "Unavailable because D1 is booked for this time.";
+  if (desk1 && !desk1.available) return "Unavailable because a conference-table seat is booked for this time.";
   return "Unavailable for this time.";
 }
 

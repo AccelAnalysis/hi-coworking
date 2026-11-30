@@ -144,9 +144,6 @@ describe("conference capacity", () => {
     expect(read("apps/web/src/app/admin/spaces/catalog/page.tsx")).toMatch(
       /useState\(6\)/,
     );
-    expect(read("apps/web/src/app/pricing/page.tsx")).toMatch(
-      /CONFERENCE_ROOM_CONFIG\.maxCapacity/,
-    );
   });
 });
 

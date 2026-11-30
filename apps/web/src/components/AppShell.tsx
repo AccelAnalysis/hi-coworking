@@ -24,7 +24,7 @@ import { SAYHI_FLOW } from "@/lib/sayhiFlags";
 
 const publicLinks = [
   { href: "/spaces", label: "Spaces" },
-  { href: "/pricing", label: "Pricing" },
+  { href: "/pricing", label: "Membership" },
   { href: "/events", label: "Events" },
   { href: "/bookstore", label: "Bookstore" },
   { href: "/about", label: "About" },
@@ -470,7 +470,7 @@ export function AppShell({
               <ul className="space-y-2 text-sm">
                 <li><Link href="/spaces" className="text-slate-500 hover:text-slate-900">Spaces</Link></li>
                 <li><Link href="/book" className="text-slate-500 hover:text-slate-900">Book a Space</Link></li>
-                <li><Link href="/pricing" className="text-slate-500 hover:text-slate-900">Pricing</Link></li>
+                <li><Link href="/pricing" className="text-slate-500 hover:text-slate-900">Membership</Link></li>
                 <li><Link href="/events" className="text-slate-500 hover:text-slate-900">Events</Link></li>
                 <li><Link href="/bookstore" className="text-slate-500 hover:text-slate-900">Bookstore</Link></li>
               </ul>

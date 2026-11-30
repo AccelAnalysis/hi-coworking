@@ -66,7 +66,7 @@ export const MEMBERSHIP_TIERS: MembershipTier[] = [
     extraHourlyRateCents: 1750,
     bookingWindowDays: 14,
     features: [
-      "Book any open desk at guest rates, from $17.50/hr",
+      "Book any open seat at guest rates, half-day from $29",
       "Half-day and full-day desk caps apply automatically",
       "Accel Procurement Founders access included",
       "Book up to 14 days ahead",
@@ -88,8 +88,8 @@ export const MEMBERSHIP_TIERS: MembershipTier[] = [
     extraHourlyRateCents: 1400,
     bookingWindowDays: 90,
     features: [
-      "36 desk hours/month on Basic and Window seats (D1–D4)",
-      "20% off extra hours and Equipped seats (D5–D6)",
+      "36 desk hours/month on Basic and Window sit-stand seats",
+      "20% off extra hours and Equipped seats",
       "Extra time capped at the half-day and day price",
       "Book up to 90 days ahead",
     ],
@@ -109,7 +109,7 @@ export const MEMBERSHIP_TIERS: MembershipTier[] = [
     extraHourlyRateCents: 1225,
     bookingWindowDays: 90,
     features: [
-      "54 desk hours/month on Basic, Window, and Equipped seats (D1–D6)",
+      "54 desk hours/month on every seat tier",
       "30% off extra hours",
       "Extra time capped at the half-day and day price",
       "Book up to 90 days ahead",
