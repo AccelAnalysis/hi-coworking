@@ -469,3 +469,53 @@ export function afterHoursSlotsOverlap(
 ): boolean {
   return windowsOverlapMinutes(a.startMinutes, a.endMinutes, b.startMinutes, b.endMinutes);
 }
+
+// --- Conference room: one time-range picker for every meeting window ---
+
+/**
+ * How a conference window books. "instant" windows (weekday daytime) quote
+ * and check out at the weekday slot price; "request" windows (weekday
+ * evenings and weekends) are sent for review at the after-hours price. The
+ * price itself always comes from the server (quote or slot list).
+ */
+export type ConferenceWindowBooking = "instant" | "request";
+
+export type ConferenceWindow = {
+  start: string;
+  end: string;
+  startMinutes: number;
+  endMinutes: number;
+  timeLabel: string;
+  booking: ConferenceWindowBooking;
+};
+
+/** Meeting length in hours. Every window lasts exactly this long. */
+export const CONFERENCE_MEETING_HOURS = AFTER_HOURS_CONFERENCE_SLOT_HOURS;
+
+function conferenceWindow(startMinutes: number, endMinutes: number, booking: ConferenceWindowBooking): ConferenceWindow {
+  return {
+    start: clock(startMinutes),
+    end: endMinutes === 24 * 60 ? "24:00" : clock(endMinutes),
+    startMinutes,
+    endMinutes,
+    timeLabel: timeLabel(startMinutes, endMinutes),
+    booking,
+  };
+}
+
+/** Weekday daytime windows the server quotes and checks out instantly (Morning 8–12, Afternoon 1–5). */
+export const WEEKDAY_DAYTIME_CONFERENCE_WINDOWS: readonly ConferenceWindow[] = [
+  conferenceWindow(hm(8), hm(12), "instant"),
+  conferenceWindow(hm(13), hm(17), "instant"),
+];
+
+/**
+ * Every bookable conference window on a date, earliest first: weekday
+ * daytime windows (instant) plus evening and weekend windows (by request).
+ * Matches what booking_createQuote and booking_requestAfterHoursConference accept.
+ */
+export function conferenceWindowsForDate(date: string): ConferenceWindow[] {
+  const instant = isWeekendDateKey(date) ? [] : [...WEEKDAY_DAYTIME_CONFERENCE_WINDOWS];
+  const request = afterHoursSlotsForDate(date).map((item) => conferenceWindow(item.startMinutes, item.endMinutes, "request"));
+  return [...instant, ...request].sort((a, b) => a.startMinutes - b.startMinutes || a.endMinutes - b.endMinutes);
+}

@@ -4,9 +4,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { httpsCallable } from "firebase/functions";
 import {
   ArrowRight,
-  CalendarDays,
-  Check,
-  Clock3,
   Laptop,
   Loader2,
   MoveRight,
@@ -17,16 +14,19 @@ import { AppShell } from "@/components/AppShell";
 import { PublishedSetupDetails } from "@/components/booking/PublishedSetupDetails";
 import { DeskOptionList, type DeskListOption } from "@/components/booking/DeskOptionList";
 import { SeatMapPicker } from "@/components/booking/SeatMapPicker";
-import { AfterHoursConferenceRequest } from "@/components/booking/AfterHoursConferenceRequest";
+import { AfterHoursConferenceRequest, useAfterHoursConferenceSlots } from "@/components/booking/AfterHoursConferenceRequest";
+import { TimeRangeFields, type TimeRangeOption } from "@/components/booking/TimeRangeFields";
 import { bookingServiceType } from "@/lib/publishedSetups";
 import { functions } from "@/lib/firebase";
 import { useAuth } from "@/lib/authContext";
 import { fallbackSeatMap, loadPublishedSeatMap, type SeatMapLayoutView } from "@/lib/seatMapLayout";
 import { SEAT_MAP_PICKER } from "@/lib/seatMapPickerFlag";
 import {
+  CONFERENCE_MEETING_HOURS,
   CONFERENCE_ROOM_CONFIG,
-  CONFERENCE_ROOM_SLOTS,
   DESK_DURATION_PRESETS,
+  conferenceWindowsForDate,
+  formatUsdCents,
   MEMBERSHIP_TIERS,
   SEAT_CATALOG,
   STAFF_ONLY_SEAT_RESOURCE_ID,
@@ -219,6 +219,11 @@ function formatClockValue(value: string) {
     minute: "2-digit",
     timeZone: "UTC",
   });
+}
+
+/** Option label for a facility-local "HH:MM" value; "24:00" is midnight. */
+function clockOptionLabel(value: string) {
+  return value === "24:00" ? "12:00 AM" : formatClockValue(value);
 }
 
 function intervalStartValues(schedule: DaySchedule | null, dateValue: string) {
@@ -509,16 +514,6 @@ export default function BookingExperienceWithDeskChange() {
     };
   }, [dateValue, hydrated, intent]);
 
-  // Meeting room: weekday 4-hour slots only. Snap to the first open slot.
-  useEffect(() => {
-    if (intent !== "MEETING" || !schedule) return;
-    const current = CONFERENCE_ROOM_SLOTS.find((slot) => slot.start === startValue && slot.end === endValue);
-    if (current && rangeOpen(schedule, dateValue, current.start, current.end)) return;
-    const firstOpen = CONFERENCE_ROOM_SLOTS.find((slot) => rangeOpen(schedule, dateValue, slot.start, slot.end));
-    setStartValue(firstOpen?.start ?? "");
-    setEndValue(firstOpen?.end ?? "");
-  }, [intent, schedule, dateValue, startValue, endValue]);
-
   useEffect(() => {
     setOptions([]);
     setDeskChangeOptions([]);
@@ -547,7 +542,36 @@ export default function BookingExperienceWithDeskChange() {
   const activeDeskPreset = DESK_DURATION_PRESETS.find(
     (preset) => preset.start === startValue && preset.end === endValue,
   );
-  const meetingSlotOpen = CONFERENCE_ROOM_SLOTS.some((slot) => rangeOpen(schedule, dateValue, slot.start, slot.end));
+
+  // Meeting room: one Date / Start / End picker, like desks. Windows come from
+  // shared config (weekday daytime books instantly; evenings and weekends are
+  // by request); prices come from the server quote or slot list.
+  const afterHours = useAfterHoursConferenceSlots(dateValue, hydrated && intent === "MEETING");
+  const loadingMeetingTimes = intent === "MEETING" && (loadingSchedule || afterHours.loading || afterHours.date !== dateValue);
+  const meetingWindows = useMemo(() => {
+    if (intent !== "MEETING") return [];
+    return conferenceWindowsForDate(dateValue).filter((item) => (
+      item.booking === "instant"
+        ? rangeOpen(schedule, dateValue, item.start, item.end)
+        : afterHours.date === dateValue
+          && afterHours.slots.some((slot) => slot.start === item.start && slot.end === item.end && slot.available)
+    ));
+  }, [intent, dateValue, schedule, afterHours.date, afterHours.slots]);
+  const meetingStartOptions: TimeRangeOption[] = Array.from(new Set(meetingWindows.map((item) => item.start)))
+    .map((value) => ({ value, label: clockOptionLabel(value) }));
+  const meetingEndOptions: TimeRangeOption[] = meetingWindows
+    .filter((item) => item.start === startValue)
+    .map((item) => ({ value: item.end, label: clockOptionLabel(item.end) }));
+  const selectedMeetingWindow = meetingWindows.find((item) => item.start === startValue && item.end === endValue);
+
+  useEffect(() => {
+    if (intent !== "MEETING" || loadingMeetingTimes) return;
+    if (selectedMeetingWindow) return;
+    const sameStart = meetingWindows.find((item) => item.start === startValue);
+    const next = sameStart ?? meetingWindows[0];
+    setStartValue(next?.start ?? "");
+    setEndValue(next?.end ?? "");
+  }, [intent, loadingMeetingTimes, selectedMeetingWindow, meetingWindows, startValue]);
 
   function applyRange(start: string, end: string) {
     setStartValue(start);
@@ -836,7 +860,7 @@ export default function BookingExperienceWithDeskChange() {
               <span>
                 <span className="block text-lg font-semibold">Meeting room</span>
                 <span className={`mt-1 block text-sm leading-6 ${intent === "MEETING" ? "text-slate-300" : "text-slate-600"}`}>
-                  Weekday 4-hour slots, {money(CONFERENCE_ROOM_CONFIG.slotPriceCents)} each. Seats {CONFERENCE_ROOM_CONFIG.maxCapacity}.
+                  Seats {CONFERENCE_ROOM_CONFIG.maxCapacity}. Book {CONFERENCE_MEETING_HOURS} hours on a weekday, evening, or weekend.
                 </span>
               </span>
             </button>
@@ -849,54 +873,49 @@ export default function BookingExperienceWithDeskChange() {
               <div>
                 <h2 className="text-xl font-semibold text-slate-950">2. When do you need it?</h2>
                 <p id="booking-hours-note" className="mt-1 text-sm text-slate-600">
-                  {BOOKING_HOURS_MESSAGE} Times come from the current operating calendar, including closures.
+                  {intent === "MEETING"
+                    ? `Meetings run ${CONFERENCE_MEETING_HOURS} hours. Weekdays from 8 AM to 5 PM book right away; evenings and weekends are by request.`
+                    : `${BOOKING_HOURS_MESSAGE} Times come from the current operating calendar, including closures.`}
                 </p>
               </div>
-              {schedule ? <p className="text-sm font-medium text-slate-700">{scheduleSummary(schedule)}</p> : null}
+              {schedule && intent === "DESK" ? <p className="text-sm font-medium text-slate-700">{scheduleSummary(schedule)}</p> : null}
             </div>
 
-            <div className={`mt-5 grid gap-4 ${intent === "MEETING" ? "sm:grid-cols-1 sm:max-w-xs" : "sm:grid-cols-3"}`}>
-              <label className="text-sm font-medium text-slate-800">
-                <span className="mb-2 flex items-center gap-2"><CalendarDays className="h-4 w-4" /> Date</span>
-                <input
-                  type="date"
-                  min={todayAtFacility}
-                  value={dateValue}
-                  aria-describedby="booking-hours-note booking-day-status"
-                  aria-invalid={isWeekendDate(dateValue) || undefined}
-                  onChange={(event) => setDateValue(event.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-base text-slate-950"
-                />
-              </label>
-
-              {intent === "DESK" ? (<>
-              <label className="text-sm font-medium text-slate-800">
-                <span className="mb-2 flex items-center gap-2"><Clock3 className="h-4 w-4" /> Start</span>
-                <select
-                  value={startValue}
-                  onChange={(event) => changeStart(event.target.value)}
-                  disabled={loadingSchedule || startOptions.length === 0}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-base text-slate-950 disabled:bg-slate-100 disabled:text-slate-400"
-                >
-                  {startOptions.length === 0 ? <option value="">No start times</option> : null}
-                  {startOptions.map((value) => <option key={value} value={value}>{formatClockValue(value)}</option>)}
-                </select>
-              </label>
-
-              <label className="text-sm font-medium text-slate-800">
-                <span className="mb-2 flex items-center gap-2"><Clock3 className="h-4 w-4" /> End</span>
-                <select
-                  value={endValue}
-                  onChange={(event) => setEndValue(event.target.value)}
-                  disabled={loadingSchedule || endOptions.length === 0}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-base text-slate-950 disabled:bg-slate-100 disabled:text-slate-400"
-                >
-                  {endOptions.length === 0 ? <option value="">No end times</option> : null}
-                  {endOptions.map((value) => <option key={value} value={value}>{formatClockValue(value)}</option>)}
-                </select>
-              </label>
-              </>) : null}
-            </div>
+            {intent === "MEETING" ? (
+              <TimeRangeFields
+                testId="meeting-time-range"
+                dateValue={dateValue}
+                minDate={todayAtFacility}
+                onDateChange={setDateValue}
+                startValue={startValue}
+                startOptions={meetingStartOptions}
+                onStartChange={(value) => {
+                  const match = meetingWindows.find((item) => item.start === value);
+                  applyRange(value, match?.end ?? "");
+                }}
+                endValue={endValue}
+                endOptions={meetingEndOptions}
+                onEndChange={setEndValue}
+                loading={loadingMeetingTimes}
+                describedBy="booking-hours-note booking-day-status"
+              />
+            ) : (
+              <TimeRangeFields
+                testId="desk-time-range"
+                dateValue={dateValue}
+                minDate={todayAtFacility}
+                onDateChange={setDateValue}
+                startValue={startValue}
+                startOptions={startOptions.map((value) => ({ value, label: clockOptionLabel(value) }))}
+                onStartChange={changeStart}
+                endValue={endValue}
+                endOptions={endOptions.map((value) => ({ value, label: clockOptionLabel(value) }))}
+                onEndChange={setEndValue}
+                loading={loadingSchedule}
+                dateInvalid={isWeekendDate(dateValue)}
+                describedBy="booking-hours-note booking-day-status"
+              />
+            )}
 
             {intent === "DESK" && !loadingSchedule && startOptions.length > 0 ? (
               <fieldset className="mt-5" data-testid="desk-duration-presets">
@@ -944,51 +963,14 @@ export default function BookingExperienceWithDeskChange() {
               </fieldset>
             ) : null}
 
-            {intent === "MEETING" && !loadingSchedule && schedule?.isOpen ? (
-              <fieldset className="mt-5" data-testid="conference-slot-picker">
-                <legend className="text-sm font-medium text-slate-800">Choose a 4-hour slot</legend>
-                <div className="mt-2 grid gap-3 sm:grid-cols-2">
-                  {CONFERENCE_ROOM_SLOTS.map((slot) => {
-                    const open = rangeOpen(schedule, dateValue, slot.start, slot.end);
-                    const active = startValue === slot.start && endValue === slot.end;
-                    return (
-                      <button
-                        key={slot.id}
-                        type="button"
-                        aria-pressed={active}
-                        disabled={!open}
-                        onClick={() => applyRange(slot.start, slot.end)}
-                        className={`flex min-h-16 items-center justify-between gap-3 rounded-2xl border p-4 text-left transition focus-visible:outline focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-[#101D4B] disabled:cursor-not-allowed disabled:opacity-40 ${
-                          active
-                            ? "border-[#101D4B] bg-[#101D4B] text-white"
-                            : "border-[#C5CADB] bg-white text-[#101D4B] hover:bg-[#EEF0F6]"
-                        }`}
-                      >
-                        <span>
-                          <span className="block font-semibold">{slot.label}</span>
-                          <span className={`block text-sm ${active ? "text-white/80" : "text-slate-600"}`}>{slot.timeLabel}</span>
-                        </span>
-                        <span className="font-semibold tabular-nums">{money(CONFERENCE_ROOM_CONFIG.slotPriceCents)}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-                {!meetingSlotOpen ? (
-                  <p className="mt-2 text-sm text-slate-600">No 4-hour meeting slot is still open on this date. Choose another weekday.</p>
-                ) : (
-                  <p className="mt-2 text-xs text-slate-500">
-                    Or request an evening or weekend 4-hour slot below.
-                  </p>
-                )}
-              </fieldset>
-            ) : null}
-
-            {loadingSchedule ? (
+            {(intent === "MEETING" ? loadingMeetingTimes : loadingSchedule) ? (
               <p className="mt-4 flex items-center gap-2 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading available hours…</p>
-            ) : startOptions.length === 0 ? (
+            ) : (intent === "MEETING" ? meetingStartOptions.length === 0 : startOptions.length === 0) ? (
               <div className="mt-4 flex flex-col gap-3 border-l-2 border-slate-300 pl-4 sm:flex-row sm:items-center sm:justify-between">
                 <p id="booking-day-status" role="status" className="text-sm text-slate-600">
-                  {closedDayMessage(dateValue, schedule)}
+                  {intent === "MEETING"
+                    ? afterHours.error || "No meeting times are open on this date. Choose another date."
+                    : closedDayMessage(dateValue, schedule)}
                 </p>
                 <button
                   type="button"
@@ -1000,6 +982,13 @@ export default function BookingExperienceWithDeskChange() {
                   Find next open day
                 </button>
               </div>
+            ) : intent === "MEETING" && selectedMeetingWindow?.booking === "request" ? (
+              <AfterHoursConferenceRequest
+                date={dateValue}
+                window={selectedMeetingWindow}
+                dateLabel={formatFacilityDate(bookingWindow.start)}
+                priceCents={afterHours.priceCents}
+              />
             ) : (
               <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-sm text-slate-500">{hoursLabel(durationHours)} · Carrollton local time</p>
@@ -1007,16 +996,17 @@ export default function BookingExperienceWithDeskChange() {
                   type="button"
                   onClick={checkAvailability}
                   disabled={loadingAvailability || !validRange}
-                  className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-slate-950 px-6 py-3 font-medium text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+                  className={`inline-flex min-h-12 items-center justify-center gap-2 rounded-full px-6 py-3 font-medium transition focus-visible:outline focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-[#101D4B] disabled:cursor-not-allowed disabled:opacity-50 ${
+                    quote
+                      ? "border border-[#C5CADB] bg-white text-[#101D4B] hover:bg-[#EEF0F6]"
+                      : "bg-[#101D4B] text-white hover:bg-[#1B2A63]"
+                  }`}
                 >
                   {loadingAvailability ? <Loader2 className="h-5 w-5 animate-spin" /> : null}
-                  {intent === "MEETING" ? "Check meeting room" : "Show available spaces"}
+                  {intent === "MEETING" ? "Check availability" : "Show available spaces"}
                 </button>
               </div>
             )}
-          {intent === "MEETING" && dateValue ? (
-            <AfterHoursConferenceRequest date={dateValue} />
-          ) : null}
           </section>
         ) : null}
 
@@ -1163,12 +1153,13 @@ export default function BookingExperienceWithDeskChange() {
                   <p className="mt-1 text-sm text-slate-600">
                     {formatFacilityDate(bookingWindow.start)} · {formatFacilityTime(bookingWindow.start)}–{formatFacilityTime(bookingWindow.end)}
                   </p>
+                  <p className="mt-1 text-sm font-semibold tabular-nums text-[#101D4B]" data-testid="meeting-quote-price">{formatUsdCents(quote.totalCents)}</p>
                 </div>
                 <button
                   type="button"
                   onClick={continueToReview}
                   disabled={loadingQuote}
-                  className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-slate-950 px-6 py-3 font-medium text-white disabled:opacity-50"
+                  className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#101D4B] px-6 py-3 font-medium text-white transition hover:bg-[#1B2A63] focus-visible:outline focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-[#101D4B] disabled:opacity-50"
                 >
                   {loadingQuote ? <Loader2 className="h-5 w-5 animate-spin" /> : null}
                   Review meeting room <ArrowRight className="h-4 w-4" />
@@ -1408,7 +1399,7 @@ export default function BookingExperienceWithDeskChange() {
                       <span className="text-slate-600">
                         Meeting room<br />
                         <span className="text-xs">
-                          {quote.conferenceSlot === "afternoon" ? "Afternoon 1:00 PM–5:00 PM" : "Morning 8:00 AM–12:00 PM"} · 4-hour slot
+                          {formatFacilityTime(bookingWindow.start)}–{formatFacilityTime(bookingWindow.end)} · {hoursLabel(quote.durationHours)}
                         </span>
                       </span>
                       <span className="font-medium tabular-nums text-slate-950">{money(quote.subtotalCents)}</span>

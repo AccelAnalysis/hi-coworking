@@ -217,6 +217,7 @@ jobs:
           tests/web/published-setups.test.ts
           tests/web/seat-map-picker.test.ts
           tests/web/phase2-booking-ui.test.ts
+          tests/web/conference-time-range.test.ts
           tests/web/my-hi-nav.test.ts
           tests/web/admin-member-record-pages.test.ts
           tests/web/public-rfx-quarantine.test.ts
