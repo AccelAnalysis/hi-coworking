@@ -7,7 +7,7 @@ import { AppShell } from "@/components/AppShell";
 import { RequireAuth } from "@/components/RequireAuth";
 import { functions } from "@/lib/firebase";
 import { callableErrorMessage } from "@/lib/callableError";
-import { formatUsdCents } from "@hi/shared";
+import { CONFERENCE_ROOM_CONFIG, formatUsdCents } from "@hi/shared";
 import { tablistKeyHandler } from "@/lib/tablistKeys";
 
 type ConferenceRequest = {
@@ -106,7 +106,7 @@ function ConferenceRequestsContent() {
       <p className="text-sm font-medium text-slate-500">Operations</p>
       <h1 className="font-display mt-2 text-3xl font-semibold text-[#101D4B]">Evening and weekend conference</h1>
       <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
-        Review by-appointment 4-hour slots at {formatUsdCents(29900)}. Approving a request reserves that window so no overlapping request can be accepted.
+        Review by-appointment 4-hour slots at {formatUsdCents(CONFERENCE_ROOM_CONFIG.afterHoursSlotPriceCents)}. Approving a request reserves that window so no overlapping request can be accepted.
       </p>
 
       <div

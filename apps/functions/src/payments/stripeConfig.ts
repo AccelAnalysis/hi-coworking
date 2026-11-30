@@ -210,7 +210,7 @@ export const CONFERENCE_ROOM_WEEKDAY_SLOTS: ReadonlyArray<{
 ];
 
 export const CONFERENCE_SLOT_MESSAGE =
-  "The conference room books in weekday 4-hour slots only: Morning 8:00 AM–12:00 PM or Afternoon 1:00 PM–5:00 PM ($249).";
+  `On weekdays the meeting room books 8:00 AM–12:00 PM or 1:00 PM–5:00 PM ($${CONFERENCE_ROOM_SLOT_PRICE_CENTS / 100}). Evenings and weekends are by request.`;
 
 // --- Private Office ---
 // MIRROR of packages/shared/src/seatCatalog.ts → PRIVATE_OFFICE_*.
