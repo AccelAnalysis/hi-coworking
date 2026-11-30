@@ -5,6 +5,7 @@ import {
   SEAT_AMENITY_LABELS,
   SEAT_TIERS,
   accessibleSeatName,
+  seatLocationHint,
   getSeatByResourceId,
   visibleGuestRates,
   visibleMemberOverage,
@@ -149,6 +150,11 @@ export function DeskOptionList({
               <span className="text-xs font-semibold uppercase tracking-wide">{statusLabel(option)}</span>
             </div>
             <p className="mt-4 font-semibold">{title}</p>
+            {copy.seat && seatLocationHint(option.resourceId) ? (
+              <p className={`text-sm ${selected ? "text-white/80" : selectable ? "text-slate-600" : "text-slate-400"}`}>
+                {seatLocationHint(option.resourceId)}
+              </p>
+            ) : null}
             {showCatalogDetails && copy.seat ? (
               <>
                 {option.staffOnly ? (

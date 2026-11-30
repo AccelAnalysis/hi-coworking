@@ -54,3 +54,14 @@ describe("no D1–D7 desk numbers in visitor-facing copy", () => {
     }
   });
 });
+
+describe("seat list without desk numbers", () => {
+  it("gives every visitor seat a distinct place cue and no D number in its name", async () => {
+    const { SEAT_LOCATION_HINTS, accessibleSeatName } = await import("../../packages/shared/src/seatCatalog");
+    const ids = ["seat-1", "seat-2", "seat-3", "seat-4", "seat-5", "seat-6"];
+    const hints = ids.map((id) => SEAT_LOCATION_HINTS[id]);
+    expect(hints.every(Boolean)).toBe(true);
+    expect(new Set(hints).size).toBe(ids.length);
+    for (const id of ids) expect(accessibleSeatName(id)).not.toMatch(/\bD[1-7]\b/);
+  });
+});
