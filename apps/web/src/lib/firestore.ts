@@ -134,13 +134,16 @@ export async function publishLayout(locationId: string, floorId: string, layoutI
 }
 
 export async function getPublishedLayouts(locationId: string, floorId: string): Promise<LayoutVariant[]> {
+  // Equality filter only, so no composite index is needed (status + updatedAt
+  // had none in production). A floor has a handful of layouts; sort here.
   const q = query(
     collection(db, "locations", locationId, "floors", floorId, "layouts"),
-    where("status", "==", "PUBLISHED"),
-    orderBy("updatedAt", "desc")
+    where("status", "==", "PUBLISHED")
   );
   const snap = await getDocs(q);
-  return snap.docs.map((d) => d.data() as LayoutVariant);
+  return snap.docs
+    .map((d) => d.data() as LayoutVariant)
+    .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
 }
 
 function isWithinRuleWindow(layout: LayoutVariant, targetDate: Date): boolean {
