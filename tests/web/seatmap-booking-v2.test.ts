@@ -1,8 +1,12 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+  BUILTIN_SEAT_MAP_LAYOUT_IDS,
   CURRENT_SEAT_MAP_LAYOUT_ID,
+  REARRANGED_SEAT_MAP_LAYOUT_ID,
   bookableSeatMapElements,
+  builtinSeatMapLayout,
+  rearrangedSeatMapLayout,
   currentSeatMapLayout,
   defaultSeatMapSettings,
   normalizeSeatMapLayout,
@@ -60,6 +64,64 @@ describe("current setup layout", () => {
   });
 });
 
+describe("rearranged layout (Jonathan, Nov 30)", () => {
+  const layout = rearrangedSeatMapLayout();
+  const bookable = bookableSeatMapElements(layout);
+  const byResource = (id: string) => bookable.find((item) => item.resourceId === id);
+
+  it("is a second named layout, not the active one", () => {
+    expect(layout.id).toBe(REARRANGED_SEAT_MAP_LAYOUT_ID);
+    expect(layout.name).toBe("Rearranged (Nov 30)");
+    expect(BUILTIN_SEAT_MAP_LAYOUT_IDS).toEqual([CURRENT_SEAT_MAP_LAYOUT_ID, REARRANGED_SEAT_MAP_LAYOUT_ID]);
+    expect(defaultSeatMapSettings().activeLayoutId).toBe(CURRENT_SEAT_MAP_LAYOUT_ID);
+    expect(normalizeSeatMapSettings({ activeLayoutId: CURRENT_SEAT_MAP_LAYOUT_ID, layoutIds: [CURRENT_SEAT_MAP_LAYOUT_ID] }).activeLayoutId).toBe(CURRENT_SEAT_MAP_LAYOUT_ID);
+    expect(builtinSeatMapLayout(REARRANGED_SEAT_MAP_LAYOUT_ID)?.elements).toEqual(layout.elements);
+  });
+
+  it("places every bookable space once, with unique element ids", () => {
+    const ids = bookable.map((item) => item.resourceId);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect([...ids].sort()).toEqual(["mode-conference", "private-office", "seat-1", "seat-2", "seat-3", "seat-4", "seat-5", "seat-6", "seat-7"]);
+    const elementIds = layout.elements.map((item) => item.id);
+    expect(new Set(elementIds).size).toBe(elementIds.length);
+  });
+
+  it("maps seats to the decided tiers", () => {
+    // Basic: the shared conference table.
+    expect(byResource("seat-1")?.tierId).toBe("basic");
+    expect(byResource("seat-2")?.tierId).toBe("basic");
+    // Window sit-stand pods, and Equipped = window sit-stand plus curved monitor and dock.
+    for (const id of ["seat-3", "seat-4"]) {
+      expect(byResource(id)?.tierId).toBe("window");
+      expect(byResource(id)?.amenityIds).toEqual(expect.arrayContaining(["window", "sit-stand"]));
+    }
+    expect(byResource("seat-5")?.tierId).toBe("equipped");
+    expect(byResource("seat-5")?.amenityIds).toEqual(expect.arrayContaining(["window", "sit-stand", "monitor", "dock"]));
+    expect(byResource("seat-7")?.staffOnly).toBe(true);
+    expect(byResource("private-office")?.tierId).toBe("private");
+    expect(byResource("mode-conference")?.tierId).toBe("conference");
+  });
+
+  it("gives visitors a place for every seat, never a desk number", () => {
+    for (const item of bookable.filter((entry) => entry.kind === "seat" && !entry.staffOnly)) {
+      expect(item.hint).toBeTruthy();
+      expect(item.hint).not.toMatch(/\bD[1-7]\b/);
+    }
+    const again = normalizeSeatMapLayout(JSON.parse(JSON.stringify(layout)), layout.id);
+    expect(again.elements).toEqual(layout.elements);
+    expect(again.canvas).toEqual({ x: 0, y: 0, width: 980, height: 540 });
+  });
+
+  it("keeps every element inside the plan", () => {
+    for (const item of layout.elements) {
+      expect(item.x).toBeGreaterThanOrEqual(0);
+      expect(item.y).toBeGreaterThanOrEqual(0);
+      expect(item.x + item.w).toBeLessThanOrEqual(980);
+      expect(item.y + item.h).toBeLessThanOrEqual(540);
+    }
+  });
+});
+
 describe("seat-map booking page copy", () => {
   const source = read("apps/web/src/components/seatmap/SeatMapBookingV2.tsx");
   const canvas = read("apps/web/src/components/seatmap/SeatMapCanvas.tsx");
@@ -78,6 +140,17 @@ describe("seat-map booking page copy", () => {
     // Lines are the net Stripe lines; savings are a note, never a second deduction.
     expect(source).toContain('data-testid="price-savings"');
     expect(source).not.toMatch(/−\{usd\(quote\.membershipSavingsCents\)\}/);
+  });
+
+  it("adopts the reference picker's day, view and layout-preview patterns without early prices", () => {
+    expect(source).toContain("Date range");
+    expect(source).toContain("Just one day");
+    expect(source).toContain('data-testid="seat-list"');
+    expect(source).toContain("High-demand day. The seat price shows it.");
+    expect(source).toContain("class MapBoundary");
+    // A non-active layout preview never reaches checkout or the server quote.
+    expect(source).toContain("preview || layoutPreview ? Promise.resolve(local())");
+    expect(source).toContain("preview={preview || Boolean(layoutPreview)}");
   });
 
   it("keeps one primary button per step and uses the brand", () => {

@@ -3,11 +3,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Copy, Redo2, RotateCw, Save, Star, Trash2, Undo2 } from "lucide-react";
 import {
+  BUILTIN_SEAT_MAP_LAYOUT_IDS,
   CURRENT_SEAT_MAP_LAYOUT_ID,
   SEAT_MAP_AMENITY_ICONS,
   SEAT_MAP_DESK_TIER_KEYS,
   SEAT_MAP_SYMBOLS,
   SEAT_MAP_TIER_KEYS,
+  builtinSeatMapLayout,
   currentSeatMapLayout,
   defaultSeatMapSettings,
   newSeatMapLayoutId,
@@ -112,8 +114,10 @@ export function SeatMapDesigner() {
   const selected = layout.elements.find((item) => item.id === selectedId) || null;
   const isActive = settingsSaved && settings.activeLayoutId === layout.id && settings.layoutIds.includes(layout.id);
   const layoutChoices = useMemo(() => {
-    const ids = settings.layoutIds.includes(CURRENT_SEAT_MAP_LAYOUT_ID) ? settings.layoutIds : [CURRENT_SEAT_MAP_LAYOUT_ID, ...settings.layoutIds];
-    return ids.includes(layout.id) ? ids : [...ids, layout.id];
+    // Built-in layouts are always offered, saved or not; saving one adds it to the list.
+    const ids = [...BUILTIN_SEAT_MAP_LAYOUT_IDS.filter((id) => !settings.layoutIds.includes(id)), ...settings.layoutIds];
+    const ordered = [...BUILTIN_SEAT_MAP_LAYOUT_IDS.filter((id) => ids.includes(id)), ...ids.filter((id) => !BUILTIN_SEAT_MAP_LAYOUT_IDS.includes(id))];
+    return ordered.includes(layout.id) ? ordered : [...ordered, layout.id];
   }, [settings.layoutIds, layout.id]);
 
   /** Record the current elements, then apply a change. History is kept outside the updater. */
@@ -229,7 +233,7 @@ export function SeatMapDesigner() {
   }
 
   function duplicate(item: SeatMapElement) {
-    const copy = { ...item, id: `${item.kind}-${Date.now().toString(36)}`, x: item.x + 16, y: item.y + 16, resourceId: undefined, label: item.kind === "seat" ? undefined : item.label };
+    const copy = { ...item, id: `${item.kind}-${Date.now().toString(36)}`, x: item.x + 16, y: item.y + 16, resourceId: undefined, hint: undefined, label: item.kind === "seat" ? undefined : item.label };
     commit([...layout.elements, copy]);
     setSelectedId(copy.id);
   }
@@ -369,7 +373,7 @@ export function SeatMapDesigner() {
             >
               {layoutChoices.map((id) => (
                 <option key={id} value={id}>
-                  {(settings.layoutNames[id] || (id === layout.id ? layout.name : id)) + (settingsSaved && settings.activeLayoutId === id ? " (active)" : "")}
+                  {(settings.layoutNames[id] || (id === layout.id ? layout.name : builtinSeatMapLayout(id)?.name || id)) + (settingsSaved && settings.activeLayoutId === id ? " (active)" : "")}
                 </option>
               ))}
             </select>
@@ -484,6 +488,12 @@ function Inspector({
         {item.kind === "seat" ? "Admin name (visitors don't see it)" : "Label"}
         <input className={`${FIELD} mt-1`} value={item.label || ""} onChange={(event) => onChange({ label: event.target.value || undefined })} />
       </label>
+      {item.kind === "seat" && !item.staffOnly ? (
+        <label className="mt-3 block text-xs font-medium text-slate-600">
+          Where it is (visitors see it)
+          <input className={`${FIELD} mt-1`} value={item.hint || ""} placeholder="e.g. Window pod, left" maxLength={60} onChange={(event) => onChange({ hint: event.target.value || undefined })} />
+        </label>
+      ) : null}
 
       {bookable ? (
         <>
