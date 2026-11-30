@@ -234,6 +234,8 @@ describe("Hi Coworking mail wiring", () => {
       "apps/functions/src/accessCodes/mailQueue.ts",
       // Booking confirmation email (booking-transactions bundle).
       "apps/functions/src/bookingFlexTransaction.ts",
+      // Seat-map checkout (CI-23): member bookings covered in full are confirmed and emailed right away.
+      "apps/functions/src/bookingSeatMap.ts",
       "apps/functions/src/bookingTransactionScheduledAuthority.ts",
       "apps/functions/src/campaignJobs.ts",
       "apps/functions/src/eventsV2/notifications.ts",
