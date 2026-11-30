@@ -5,8 +5,10 @@ import Link from "next/link";
 import { httpsCallable } from "firebase/functions";
 import { Check, ChevronDown, List, Map as MapIcon, X } from "lucide-react";
 import {
+  CURRENT_SEAT_MAP_LAYOUT_ID,
   SEAT_LOCATION_HINTS,
   bookableSeatMapElements,
+  builtinSeatMapLayout,
   currentSeatMapLayout,
   defaultSeatMapSettings,
   type SeatMapElement,
@@ -189,6 +191,13 @@ export default function SeatMapBookingV2() {
   useEffect(() => {
     let cancelled = false;
     const requested = new URLSearchParams(window.location.search).get("layout");
+    // A built-in layout shows at once, even where Firestore is slow or
+    // unreachable (PR previews); a saved copy replaces it when it loads.
+    const builtin = requested ? builtinSeatMapLayout(requested) : null;
+    if (builtin && builtin.id !== CURRENT_SEAT_MAP_LAYOUT_ID) {
+      setLayout(builtin);
+      setLayoutPreview(builtin.name);
+    }
     void loadActiveSeatMap().then(async (state) => {
       if (cancelled) return;
       setSettings(state.settings);
@@ -201,6 +210,7 @@ export default function SeatMapBookingV2() {
           return;
         }
       }
+      setLayoutPreview(null);
       setLayout(state.layout);
     });
     return () => { cancelled = true; };
