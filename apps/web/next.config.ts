@@ -16,6 +16,7 @@ const nextConfig: NextConfig = {
     NEXT_PUBLIC_VIRTUAL_ADDRESS: process.env.NEXT_PUBLIC_VIRTUAL_ADDRESS || "",
     NEXT_PUBLIC_SAYHI_PREVIEW_DEMO: process.env.NEXT_PUBLIC_SAYHI_PREVIEW_DEMO || "",
     NEXT_PUBLIC_SEAT_MAP_PICKER: process.env.NEXT_PUBLIC_SEAT_MAP_PICKER || "",
+    NEXT_PUBLIC_SEATMAP_BOOKING_V2: process.env.NEXT_PUBLIC_SEATMAP_BOOKING_V2 || "",
   },
   transpilePackages: ["@hi/shared"],
   images: {

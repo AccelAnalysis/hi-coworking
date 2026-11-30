@@ -236,8 +236,8 @@ export function currentSeatMapLayout(): SeatMapLayoutDoc {
       amenityIds: ["display", "seats-8", "power"],
     }),
     // Table-end seats
-    el("seat-1", "seat", 146, 172, 34, 34, { resourceId: "seat-1", tierId: "basic", label: "D1", amenityIds: ["power"] }),
-    el("seat-2", "seat", 356, 172, 34, 34, { resourceId: "seat-2", tierId: "basic", label: "D2", amenityIds: ["power"] }),
+    el("seat-1", "seat", 146, 172, 34, 34, { rotation: 270, resourceId: "seat-1", tierId: "basic", label: "D1", amenityIds: ["power"] }),
+    el("seat-2", "seat", 356, 172, 34, 34, { rotation: 90, resourceId: "seat-2", tierId: "basic", label: "D2", amenityIds: ["power"] }),
     // Window desks with dividers
     el("desk-3", "desk", 158, 428, 82, 54),
     el("desk-4", "desk", 250, 428, 82, 54),
@@ -253,7 +253,7 @@ export function currentSeatMapLayout(): SeatMapLayoutDoc {
     // Reception (staff only)
     el("reception-a", "desk", 16, 288, 94, 36, { variant: "reception" }),
     el("reception-b", "desk", 74, 324, 36, 94, { variant: "reception" }),
-    el("seat-7", "seat", 27, 339, 34, 34, { resourceId: "seat-7", label: "D7", staffOnly: true }),
+    el("seat-7", "seat", 27, 339, 34, 34, { rotation: 270, resourceId: "seat-7", label: "D7", staffOnly: true }),
     // Private office
     el("private-office", "room", 628, 36, 198, 368, {
       variant: "area",

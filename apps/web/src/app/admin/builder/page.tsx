@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { FloorplanCanvas } from "@/components/floorplan/FloorplanCanvas";
 import { AppShell } from "@/components/AppShell";
 import { RequireAuth } from "@/components/RequireAuth";
@@ -763,6 +764,11 @@ function BuilderContent() {
   return (
     <AppShell fullWidth>
       <h1 className="sr-only">Floor plan builder</h1>
+      <div className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-center text-sm text-amber-900">
+        Seat tiers, amenities, and the seat-map booking layouts now live in the{" "}
+        <Link href="/admin/seat-map" className="font-semibold underline underline-offset-2">Seat map designer</Link>.
+        This builder still feeds the current /book picker.
+      </div>
       <TextInputSheet
         open={newLocationOpen}
         title="Add a location"
