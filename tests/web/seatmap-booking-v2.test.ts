@@ -19,13 +19,16 @@ import { resolveSeatMapBookingV2Flag } from "../../apps/web/src/lib/seatMapPicke
 const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 
 describe("NEXT_PUBLIC_SEATMAP_BOOKING_V2", () => {
-  it("is off unless set, off on the live site, on in PR previews", () => {
+  it("is off unless set, on on the live site and in PR previews", () => {
     expect(resolveSeatMapBookingV2Flag({})).toBe(false);
     expect(resolveSeatMapBookingV2Flag({ NEXT_PUBLIC_SEATMAP_BOOKING_V2: "true" })).toBe(true);
-    expect(read(".github/workflows/firebase-live-hosting.yml")).toMatch(/NEXT_PUBLIC_SEATMAP_BOOKING_V2: "false"/);
+    expect(read(".github/workflows/firebase-live-hosting.yml")).toMatch(/NEXT_PUBLIC_SEATMAP_BOOKING_V2: "true"/);
     expect(read(".github/workflows/pr-preview-build.yml")).toMatch(/NEXT_PUBLIC_SEATMAP_BOOKING_V2: "true"/);
     expect(read("apps/web/next.config.ts")).toContain("NEXT_PUBLIC_SEATMAP_BOOKING_V2");
-    expect(read("apps/web/src/app/book/page.tsx")).toMatch(/SEATMAP_BOOKING_V2 \? <SeatMapBookingV2 \/> : <BookingExperience \/>/);
+    expect(read("apps/web/src/app/book/page.tsx")).toMatch(/SEATMAP_BOOKING_V2 \? <BookRouter \/> : <BookingExperience \/>/);
+    const router = read("apps/web/src/app/book/BookRouter.tsx");
+    expect(router).toMatch(/meeting \? <BookingExperience \/> : <SeatMapBookingV2 \/>/);
+    expect(read("apps/web/src/components/seatmap/SeatMapBookingV2.tsx")).toContain('href="/book?resource=mode-conference"');
   });
 });
 
