@@ -13,3 +13,8 @@ export {
   booking_listAfterHoursConferenceSlots,
   booking_requestAfterHoursConference,
 } from "../../../apps/functions/src/conferenceSlotRequests";
+
+export {
+  booking_seatMapAvailability,
+  booking_seatMapQuote,
+} from "../../../apps/functions/src/bookingSeatMap";

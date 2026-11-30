@@ -52,7 +52,7 @@ if (admin.apps.length === 0) admin.initializeApp();
 const stripeSecretKey = defineSecret("STRIPE_SECRET_KEY");
 const stripeWebhookSecret = defineSecret("STRIPE_WEBHOOK_SECRET");
 
-type GuestDetails = {
+export type GuestDetails = {
   name?: string;
   email?: string;
   phone?: string;
@@ -319,7 +319,7 @@ function checkChoiceAgainstBusy(choice: BookingChoice, start: number, end: numbe
   ));
 }
 
-async function createHoldAtomically(
+export async function createHoldAtomically(
   holdRef: FirebaseFirestore.DocumentReference,
   holdSecret: string,
   choice: BookingChoice,
@@ -329,6 +329,14 @@ async function createHoldAtomically(
   guest: GuestDetails | undefined,
   authenticatedUid?: string,
   screening?: GuestScreening | null,
+  /**
+   * Seat-map booking (CI-23) only: adds that day's premium and add-ons after
+   * membership pricing and before account credit. booking_beginCheckout
+   * never passes it, so its prices are unchanged.
+   */
+  adjustQuote?: (quote: BookingQuote) => BookingQuote,
+  /** Seat-map booking (CI-23) only: price as this catalog seat (the seat's map tier). */
+  pricingResourceId?: string,
 ) {
   return db().runTransaction(async (tx) => {
     const bookingQuery = db().collection("bookings").where("end", ">", start);
@@ -389,6 +397,7 @@ async function createHoldAtomically(
         const pricing = priceChoice(choice, start, end, {
           membershipTier: tier,
           includedHoursRemaining: remaining,
+          pricingResourceId,
         });
         adjustedQuote = { ...adjustedQuote, ...pricing };
         if (pricing.includedHoursApplied > 0) {
@@ -402,9 +411,11 @@ async function createHoldAtomically(
           updatedAt: now,
         };
       } else {
-        adjustedQuote = { ...adjustedQuote, ...priceChoice(choice, start, end) };
+        adjustedQuote = { ...adjustedQuote, ...priceChoice(choice, start, end, { pricingResourceId }) };
       }
     }
+
+    if (adjustQuote) adjustedQuote = adjustQuote(adjustedQuote);
 
     let creditReservations: Record<string, CreditReservation> = {};
     if (userRef && userSnap) {
@@ -511,7 +522,7 @@ async function createHoldAtomically(
   });
 }
 
-async function finalizeHeldBooking(
+export async function finalizeHeldBooking(
   ...args: Parameters<typeof finalizeHeldBookingRecord>
 ) {
   const result = await finalizeHeldBookingRecord(...args);
@@ -619,6 +630,7 @@ async function finalizeHeldBookingRecord(
       includedHoursApplied: quote.includedHoursApplied || 0,
       capApplied: quote.capApplied ?? null,
       ...(quote.conferenceSlot ? { conferenceSlot: quote.conferenceSlot } : {}),
+      ...(quote.seatMap ? { seatMap: quote.seatMap } : {}),
       bookingKind: hold.bookingKind,
       deskChange: hold.bookingKind === "desk_change",
       ...(hold.bookingKind === "desk_change" ? {

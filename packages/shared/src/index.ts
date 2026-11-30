@@ -2315,3 +2315,4 @@ export * from "./seatCatalog";
 export * from "./resourceOffering";
 
 export * from "./deskPricing";
+export * from "./seatMapDesign";

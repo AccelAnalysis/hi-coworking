@@ -111,6 +111,18 @@ export default function BookingCompletePage() {
       return;
     }
 
+    // Seat-map bookings (CI-23) hold one booking per day under one payment.
+    let groupHoldIds: string[] = [];
+    try {
+      const rawGroup = window.localStorage.getItem("hi-coworking-seatmap-holds");
+      const group = rawGroup ? JSON.parse(rawGroup) as { holdIds?: unknown; holdSecret?: unknown } : null;
+      if (group && Array.isArray(group.holdIds) && group.holdSecret === stored.holdSecret && group.holdIds[0] === stored.holdId) {
+        groupHoldIds = group.holdIds.filter((id): id is string => typeof id === "string").slice(1);
+      }
+    } catch {
+      groupHoldIds = [];
+    }
+
     let cancelled = false;
     async function finalize() {
       let lastError: unknown;
@@ -120,6 +132,10 @@ export default function BookingCompletePage() {
             holdId: stored!.holdId!,
             holdSecret: stored!.holdSecret,
           });
+          // Remaining days of a multi-day seat-map booking share the payment.
+          for (const holdId of groupHoldIds) {
+            await finalizeCheckout({ holdId, holdSecret: stored!.holdSecret });
+          }
           if (cancelled) return;
 
           let accountReady = Boolean(auth.currentUser);
@@ -141,6 +157,7 @@ export default function BookingCompletePage() {
           window.localStorage.removeItem(
             "hi-coworking-booking-hold",
           );
+          window.localStorage.removeItem("hi-coworking-seatmap-holds");
           if (accountReady) {
             // Every customer lands on SayHi right after paying (step 7).
             window.location.replace(SAYHI_AFTER_BOOKING);

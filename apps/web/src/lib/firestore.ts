@@ -36,6 +36,7 @@ import {
   MAX_DOOR_BUFFER_MINUTES,
   RESOURCE_OFFERING_SETTINGS_ID,
   parseResourceOffering,
+  stripUndefined,
   type ResourceOfferingMap,
 } from "@hi/shared";
 
@@ -94,7 +95,7 @@ export async function getShell(locationId: string, floorId: string): Promise<She
 }
 
 export async function saveShell(locationId: string, floorId: string, shell: ShellDoc): Promise<void> {
-  await setDoc(doc(db, "locations", locationId, "floors", floorId, "shell", "main"), shell);
+  await setDoc(doc(db, "locations", locationId, "floors", floorId, "shell", "main"), stripUndefined(shell));
 }
 
 export async function getLayouts(locationId: string, floorId: string): Promise<LayoutVariant[]> {
@@ -117,7 +118,8 @@ export async function saveLayout(
   floorId: string,
   layout: LayoutVariant
 ): Promise<void> {
-  await setDoc(doc(db, "locations", locationId, "floors", floorId, "layouts", layout.id), layout);
+  // Firestore rejects undefined fields (e.g. meta: undefined from a cloned element).
+  await setDoc(doc(db, "locations", locationId, "floors", floorId, "layouts", layout.id), stripUndefined(layout));
 }
 
 export async function deleteLayout(locationId: string, floorId: string, layoutId: string): Promise<void> {

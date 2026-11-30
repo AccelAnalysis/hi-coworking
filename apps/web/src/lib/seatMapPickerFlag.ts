@@ -18,3 +18,14 @@ export const SEAT_MAP_PICKER = on(process.env.NEXT_PUBLIC_SEAT_MAP_PICKER);
 export function resolveSeatMapPickerFlag(env: Record<string, string | undefined>): boolean {
   return on(env.NEXT_PUBLIC_SEAT_MAP_PICKER);
 }
+
+/**
+ * NEXT_PUBLIC_SEATMAP_BOOKING_V2 (CI-23): airline-style seat-map booking at
+ * /book. OFF in production until Jonathan reviews the PR preview; the PR
+ * preview build turns it on.
+ */
+export const SEATMAP_BOOKING_V2 = on(process.env.NEXT_PUBLIC_SEATMAP_BOOKING_V2);
+
+export function resolveSeatMapBookingV2Flag(env: Record<string, string | undefined>): boolean {
+  return on(env.NEXT_PUBLIC_SEATMAP_BOOKING_V2);
+}

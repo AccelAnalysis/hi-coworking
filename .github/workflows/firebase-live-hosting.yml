@@ -87,6 +87,8 @@ jobs:
           NEXT_PUBLIC_USE_FIREBASE_EMULATOR: "false"
           NEXT_PUBLIC_SAYHI_FLOW: "true"
           NEXT_PUBLIC_SEAT_MAP_PICKER: "true"
+          # CI-23 seat-map booking stays off on the live site until Jonathan approves.
+          NEXT_PUBLIC_SEATMAP_BOOKING_V2: "false"
 
       - name: Deploy Hosting live only
         uses: FirebaseExtended/action-hosting-deploy@v0
