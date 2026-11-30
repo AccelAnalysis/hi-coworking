@@ -6,7 +6,8 @@ import {
   lowestDeskPriceCents,
   normalizeSeatMapPricingConfig,
   priceSeatMapBooking,
-  seatMapExtrasForDay,
+  pricingResourceFor,
+  seatMapSurchargesForDay,
   seatMapReceiptLines,
   shortDayLabel,
   sumReceiptLines,
@@ -45,7 +46,8 @@ describe("seat-map tier prices", () => {
         const price = priceSeatMapBooking({ resourceId, duration, dates: ["2026-12-02"], config: config() });
         const today = priceDeskSegments({ plan: "guest", segments: [{ resourceId, hours }] });
         expect(price.totalCents).toBe(today.subtotalCents);
-        expect(seatMapExtrasForDay(resourceId, price.days[0])).toBe(0);
+        expect(seatMapSurchargesForDay(price.days[0])).toBe(0);
+        expect(pricingResourceFor(resourceId, price.tierId)).toBe(resourceId);
       }
     }
     const office = priceSeatMapBooking({ resourceId: "private-office", duration: "day", dates: ["2026-12-02"], config: config() });
@@ -71,7 +73,7 @@ describe("seat-map tier prices", () => {
       { kind: "addon", id: "locker", label: "Day locker", cents: 500 },
     ]);
     expect(price.totalCents).toBe(8000);
-    expect(seatMapExtrasForDay("seat-3", price.days[0])).toBe(1500);
+    expect(seatMapSurchargesForDay(price.days[0])).toBe(1500);
   });
 
   it("applies percent premiums to the tier price, only on matching dates and tiers", () => {
@@ -99,12 +101,20 @@ describe("seat-map tier prices", () => {
     expect(price.totalCents).toBe(5800);
   });
 
-  it("uses the layout tier for a re-tiered desk and charges the difference as an extra", () => {
-    const cfg = config({ seats: [{ resourceId: "seat-1", tierId: "window" }] });
-    expect(tierForResource("seat-1", cfg)).toBe("window");
+  it("prices a re-tiered desk exactly like a catalog seat of its map tier, members included", () => {
+    const cfg = config({ seats: [{ resourceId: "seat-1", tierId: "equipped" }] });
+    expect(tierForResource("seat-1", cfg)).toBe("equipped");
     const price = priceSeatMapBooking({ resourceId: "seat-1", duration: "day", dates: ["2026-12-02"], config: cfg });
-    expect(price.totalCents).toBe(6500);
-    expect(seatMapExtrasForDay("seat-1", price.days[0])).toBe(1600);
+    expect(price.totalCents).toBe(7900);
+    const proxy = pricingResourceFor("seat-1", price.tierId);
+    expect(proxy).toBe("seat-5");
+    // A Coworking Member's Basic-eligible hours don't cover the re-tiered Equipped seat.
+    const member = priceDeskSegments({ plan: "member", segments: [{ resourceId: proxy, hours: 9 }], includedHoursRemaining: 36 });
+    const equipped = priceDeskSegments({ plan: "member", segments: [{ resourceId: "seat-5", hours: 9 }], includedHoursRemaining: 36 });
+    expect(member).toEqual(equipped);
+    expect(member.includedHoursApplied ?? member.segments[0].includedHoursApplied).toBe(0);
+    expect(seatMapSurchargesForDay(price.days[0])).toBe(0);
+    expect(pricingResourceFor("private-office", "private")).toBe("private-office");
     // Rooms cannot be re-tiered as desks.
     expect(tierForResource("private-office", config({ seats: [{ resourceId: "private-office", tierId: "basic" }] }))).toBe("private");
   });

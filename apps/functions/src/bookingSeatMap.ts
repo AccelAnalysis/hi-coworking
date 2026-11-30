@@ -29,6 +29,7 @@ import {
   db,
   enforceBookingHorizon,
   getBusy,
+  localMonthKey,
   quoteForChoice,
   resolveChoice,
   resourceConflicts,
@@ -47,7 +48,8 @@ import {
   isSeatMapDuration,
   normalizeSeatMapPricingConfig,
   priceSeatMapBooking,
-  seatMapExtrasForDay,
+  pricingResourceFor,
+  seatMapSurchargesForDay,
   seatMapReceiptLines,
   sumReceiptLines,
   windowFor,
@@ -186,10 +188,19 @@ export const booking_seatMapQuote = onCall(async (request) => {
   let includedHoursApplied = 0;
   let membershipName: string | null = null;
   const days = [] as Array<{ date: string; desk: BookingQuote; extrasCents: number; subtotalCents: number }>;
+  const pricingResourceId = pricingResourceFor(parsed.resourceId, price.tierId);
+  // Included hours planned for earlier days, per membership month, so the
+  // quote uses hours up in the same order checkout reserves them.
+  const hoursAhead = new Map<string, number>();
   for (const [index, w] of parsed.windows.entries()) {
     const choice = await singleChoiceFor(parsed.resourceId, w.start, w.end);
-    const desk = await quoteForChoice(choice, w.start, w.end, request.auth?.uid);
-    const extrasCents = seatMapExtrasForDay(parsed.resourceId, price.days[index]);
+    const month = localMonthKey(w.start);
+    const desk = await quoteForChoice(choice, w.start, w.end, request.auth?.uid, {
+      pricingResourceId,
+      reservedHoursAhead: hoursAhead.get(month) || 0,
+    });
+    hoursAhead.set(month, (hoursAhead.get(month) || 0) + desk.includedHoursApplied);
+    const extrasCents = seatMapSurchargesForDay(price.days[index]);
     const daySubtotal = Math.max(0, desk.subtotalCents + extrasCents);
     subtotalCents += daySubtotal;
     includedHoursApplied += desk.includedHoursApplied;
@@ -253,13 +264,14 @@ export const booking_seatMapBeginCheckout = onCall(
     const groupId = db().collection("bookingHolds").doc().id;
     const holdSecret = randomBytes(24).toString("hex");
     const holds: Array<{ id: string; quote: BookingQuote; expiresAt: number }> = [];
+    const pricingResourceId = pricingResourceFor(parsed.resourceId, price.tierId);
 
     try {
     for (const [index, w] of parsed.windows.entries()) {
       const choice = await singleChoiceFor(parsed.resourceId, w.start, w.end);
-      const baseQuote = await quoteForChoice(choice, w.start, w.end, request.auth?.uid);
+      const baseQuote = await quoteForChoice(choice, w.start, w.end, request.auth?.uid, { pricingResourceId });
       const day = price.days[index];
-      const extrasCents = seatMapExtrasForDay(parsed.resourceId, day);
+      const extrasCents = seatMapSurchargesForDay(day);
       const holdRef = db().collection("bookingHolds").doc();
       const held = await createHoldAtomically(
         holdRef,
@@ -288,6 +300,7 @@ export const booking_seatMapBeginCheckout = onCall(
             groupTotalCents: price.totalCents,
           },
         }),
+        pricingResourceId,
       );
       holds.push({ id: holdRef.id, quote: held.quote, expiresAt: held.expiresAt });
     }

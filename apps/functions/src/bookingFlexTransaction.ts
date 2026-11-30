@@ -335,6 +335,8 @@ export async function createHoldAtomically(
    * never passes it, so its prices are unchanged.
    */
   adjustQuote?: (quote: BookingQuote) => BookingQuote,
+  /** Seat-map booking (CI-23) only: price as this catalog seat (the seat's map tier). */
+  pricingResourceId?: string,
 ) {
   return db().runTransaction(async (tx) => {
     const bookingQuery = db().collection("bookings").where("end", ">", start);
@@ -395,6 +397,7 @@ export async function createHoldAtomically(
         const pricing = priceChoice(choice, start, end, {
           membershipTier: tier,
           includedHoursRemaining: remaining,
+          pricingResourceId,
         });
         adjustedQuote = { ...adjustedQuote, ...pricing };
         if (pricing.includedHoursApplied > 0) {
@@ -408,7 +411,7 @@ export async function createHoldAtomically(
           updatedAt: now,
         };
       } else {
-        adjustedQuote = { ...adjustedQuote, ...priceChoice(choice, start, end) };
+        adjustedQuote = { ...adjustedQuote, ...priceChoice(choice, start, end, { pricingResourceId }) };
       }
     }
 

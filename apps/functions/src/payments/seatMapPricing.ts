@@ -363,15 +363,24 @@ export function priceSeatMapBooking(input: {
 }
 
 /**
- * Amount to add on top of the existing booking quote for one day, so the
- * existing membership-hours and account-credit logic still applies to desk
- * time. For a guest the existing quote equals the catalog tier price, so the
- * result is exactly the seat-map day total.
+ * Catalog seat to price a desk as, so membership eligibility, included hours
+ * and overage follow the seat's map tier (a Basic seat re-tiered to Equipped
+ * prices exactly like an Equipped seat). Rooms keep their own resource.
  */
-export function seatMapExtrasForDay(resourceId: string, day: SeatMapDayPrice): number {
-  const catalogTier = catalogTierFor(resourceId);
-  const catalogCents = catalogTier ? tierPriceFor(catalogTier, day.duration) ?? 0 : 0;
-  return day.tierCents - catalogCents + day.premiumCents + day.addOnCents;
+export function pricingResourceFor(resourceId: string, tierId: SeatMapTierId): string {
+  if (spaceKindFor(resourceId) !== "desk") return resourceId;
+  if (catalogTierFor(resourceId) === tierId) return resourceId;
+  const proxy = Object.keys(DESK_SEAT_TIER_BY_RESOURCE).sort().find((id) => DESK_SEAT_TIER_BY_RESOURCE[id] === tierId);
+  return proxy || resourceId;
+}
+
+/**
+ * Amount added on top of the existing booking quote for one day (priced with
+ * pricingResourceFor, so the tier is already right): the high-demand premium
+ * and add-ons. Membership hours never cover these.
+ */
+export function seatMapSurchargesForDay(day: SeatMapDayPrice): number {
+  return day.premiumCents + day.addOnCents;
 }
 
 /** Facility-local wall time → epoch ms (America/New_York). */

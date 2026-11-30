@@ -536,14 +536,15 @@ export async function getMembershipUsageState(uid: string, monthKey: string) {
 }
 
 /** Desk segments a choice occupies, with hours, for pricing. */
-export function pricingSegmentsForChoice(choice: BookingChoice, start: number, end: number) {
+export function pricingSegmentsForChoice(choice: BookingChoice, start: number, end: number, pricingResourceId?: string) {
   if (choice.kind === "desk_change") {
     return choice.segments.map((segment) => ({
       resourceId: segment.resourceId,
       hours: (segment.end - segment.start) / 3_600_000,
     }));
   }
-  return [{ resourceId: choice.resourceId, hours: (end - start) / 3_600_000 }];
+  // Seat-map bookings (CI-23) price a re-tiered seat as a catalog seat of its map tier.
+  return [{ resourceId: pricingResourceId || choice.resourceId, hours: (end - start) / 3_600_000 }];
 }
 
 /**
@@ -556,7 +557,7 @@ export function priceChoice(
   choice: BookingChoice,
   start: number,
   end: number,
-  options: { membershipTier?: MembershipTier; includedHoursRemaining?: number } = {},
+  options: { membershipTier?: MembershipTier; includedHoursRemaining?: number; pricingResourceId?: string } = {},
 ): ChoicePricing {
   if (isPrivateOfficeResource(choice.resourceId) || choice.resourceType === "ROOM") {
     const priced = pricePrivateOffice((end - start) / 3_600_000);
@@ -589,7 +590,7 @@ export function priceChoice(
   const includedHoursRemaining = tier ? Math.max(0, options.includedHoursRemaining || 0) : 0;
   const priced = priceDeskSegments({
     plan: deskPricingPlanFor(tier?.id),
-    segments: pricingSegmentsForChoice(choice, start, end),
+    segments: pricingSegmentsForChoice(choice, start, end, options.pricingResourceId),
     includedHoursRemaining,
   });
   return {
@@ -629,6 +630,12 @@ export async function quoteForChoice(
   start: number,
   end: number,
   uid?: string,
+  /**
+   * Seat-map booking (CI-23) only. pricingResourceId: price as this catalog
+   * seat (the seat's map tier). reservedHoursAhead: included hours already
+   * planned for earlier days of the same multi-day quote.
+   */
+  seatMap?: { pricingResourceId?: string; reservedHoursAhead?: number },
 ): Promise<BookingQuote> {
   validateWindow(start, end);
   await enforceBookingHorizon(start, uid);
@@ -650,12 +657,17 @@ export async function quoteForChoice(
       const usage = await getMembershipUsageState(uid, localMonthKey(start));
       includedHoursRemaining = Math.max(
         0,
-        membershipTier.includedHoursPerMonth - usage.usedHours - reservedHours(usage.reservations),
+        membershipTier.includedHoursPerMonth - usage.usedHours - reservedHours(usage.reservations)
+          - Math.max(0, seatMap?.reservedHoursAhead || 0),
       );
     }
   }
 
-  const pricing = priceChoice(choice, start, end, { membershipTier, includedHoursRemaining });
+  const pricing = priceChoice(choice, start, end, {
+    membershipTier,
+    includedHoursRemaining,
+    pricingResourceId: seatMap?.pricingResourceId,
+  });
   const subtotalCents = pricing.subtotalCents;
 
   const creditReservations = activeCreditReservations(user?.accountCreditReservations);

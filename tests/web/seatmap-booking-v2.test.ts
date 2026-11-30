@@ -75,6 +75,9 @@ describe("seat-map booking page copy", () => {
     expect(source).toContain('httpsCallable<{ resourceId: string; dates: string[]; duration: SeatMapDuration; addOnIds: string[] }, QuoteResult>(functions, "booking_seatMapQuote")');
     expect(canvas).not.toMatch(/usd\(|\$\{.*Cents/);
     expect(source).toContain("Tap a seat to see what&apos;s included.");
+    // Lines are the net Stripe lines; savings are a note, never a second deduction.
+    expect(source).toContain('data-testid="price-savings"');
+    expect(source).not.toMatch(/−\{usd\(quote\.membershipSavingsCents\)\}/);
   });
 
   it("keeps one primary button per step and uses the brand", () => {

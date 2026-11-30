@@ -558,8 +558,14 @@ function SeatPanel({
                     <span className="tabular-nums text-slate-800">{usd(line.cents)}</span>
                   </li>
                 ))}
-                {quote.membershipSavingsCents > 0 ? (
-                  <li className="flex justify-between gap-3 text-emerald-800"><span>{quote.membershipName || "Membership"} hours</span><span className="tabular-nums">−{usd(quote.membershipSavingsCents)}</span></li>
+                {/* Lines are already net of membership hours and credit (they are the Stripe lines), so savings are a note, not a second deduction. */}
+                {quote.membershipSavingsCents > 0 || quote.accountCreditAppliedCents > 0 ? (
+                  <li className="pt-1 text-[13px] text-emerald-800" data-testid="price-savings">
+                    {[
+                      quote.membershipSavingsCents > 0 ? `${quote.membershipName || "Membership"} hours save you ${usd(quote.membershipSavingsCents)}` : "",
+                      quote.accountCreditAppliedCents > 0 ? `${usd(quote.accountCreditAppliedCents)} credit applied` : "",
+                    ].filter(Boolean).join(" · ")}
+                  </li>
                 ) : null}
               </ul>
             ) : null}
