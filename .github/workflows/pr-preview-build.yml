@@ -82,10 +82,12 @@ jobs:
             throw new Error(`Live Firebase project mismatch: ${config.projectId}`);
           }
 
-          const requiredNavigation = ['Spaces', 'Pricing', 'Events', 'Bookstore', 'About', 'Contact'];
+          // The Pricing nav item was renamed Membership (Nov 30, 2026); accept either
+          // while the live site and this check cross over.
+          const requiredNavigation = ['Spaces', 'Membership|Pricing', 'Events', 'Bookstore', 'About', 'Contact'];
           const book = fs.readFileSync('/tmp/hi-live-book.html', 'utf8');
           for (const label of requiredNavigation) {
-            if (!book.includes(label)) {
+            if (!label.split('|').some((name) => book.includes(name))) {
               throw new Error(`Live booking shell is missing public navigation label: ${label}`);
             }
           }
@@ -99,7 +101,7 @@ jobs:
             ? fs.readFileSync(hydratedPath, 'utf8')
             : '';
           const home = hydratedHome.length > 100 ? hydratedHome : rawHome;
-          const homeNavigationExposed = requiredNavigation.every((label) => home.includes(label));
+          const homeNavigationExposed = requiredNavigation.every((label) => label.split('|').some((name) => home.includes(name)));
           const homeComingSoon = /coming soon|opening soon|stay tuned/i.test(home);
 
           fs.appendFileSync(

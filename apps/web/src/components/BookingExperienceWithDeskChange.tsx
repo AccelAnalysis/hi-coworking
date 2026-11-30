@@ -31,6 +31,7 @@ import {
   SEAT_CATALOG,
   STAFF_ONLY_SEAT_RESOURCE_ID,
   PRIVATE_OFFICE_RESOURCE_ID,
+  SEAT_TIERS,
   getSeatByResourceId,
 } from "@hi/shared";
 import { useResourceOffering } from "@/lib/resourceOffering";
@@ -766,9 +767,9 @@ export default function BookingExperienceWithDeskChange() {
   }
 
   function deskLabel(resourceId: string, fallback: string) {
-    if (!SEAT_MAP_PICKER) return fallback;
+    // Visitors see the seat tier, never a desk number (Jonathan, Nov 30, 2026).
     const seat = getSeatByResourceId(resourceId);
-    return seat ? seat.displayId : fallback;
+    return seat ? `${SEAT_TIERS[seat.tierId].name} seat` : fallback;
   }
   const selectedKey = selectionKey(selection);
   const meetingOption = options.find((option) => option.type === "MODE");
@@ -1114,14 +1115,14 @@ export default function BookingExperienceWithDeskChange() {
                         }`}
                       >
                         <div className="flex items-center gap-2 text-sm font-semibold">
-                          <span>{plan.segments[0].resourceName}</span>
+                          <span>{deskLabel(plan.segments[0].resourceId, plan.segments[0].resourceName)}</span>
                           <MoveRight className="h-4 w-4" />
-                          <span>{plan.segments[1].resourceName}</span>
+                          <span>{deskLabel(plan.segments[1].resourceId, plan.segments[1].resourceName)}</span>
                         </div>
                         <div className={`mt-4 space-y-2 text-sm ${selected ? "text-slate-300" : "text-slate-600"}`}>
-                          <p>{formatFacilityTime(plan.segments[0].start)}–{formatFacilityTime(plan.segments[0].end)} · {plan.segments[0].resourceName}</p>
+                          <p>{formatFacilityTime(plan.segments[0].start)}–{formatFacilityTime(plan.segments[0].end)} · {deskLabel(plan.segments[0].resourceId, plan.segments[0].resourceName)}</p>
                           <p className="font-semibold">Move once at {formatFacilityTime(plan.changeAt)}</p>
-                          <p>{formatFacilityTime(plan.segments[1].start)}–{formatFacilityTime(plan.segments[1].end)} · {plan.segments[1].resourceName}</p>
+                          <p>{formatFacilityTime(plan.segments[1].start)}–{formatFacilityTime(plan.segments[1].end)} · {deskLabel(plan.segments[1].resourceId, plan.segments[1].resourceName)}</p>
                         </div>
                       </button>
                     );
@@ -1137,7 +1138,7 @@ export default function BookingExperienceWithDeskChange() {
             {!SEAT_MAP_PICKER && selection && quote && !reviewOpen ? (
               <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-y border-slate-200 py-5">
                 <div>
-                  <p className="font-semibold text-slate-950">{quote.resourceName}</p>
+                  <p className="font-semibold text-slate-950">{deskLabel(quote.resourceId, quote.resourceName)}</p>
                   <p className="mt-1 text-sm text-slate-600">{money(quote.totalCents)} due for this stay</p>
                 </div>
                 <button
@@ -1213,12 +1214,12 @@ export default function BookingExperienceWithDeskChange() {
                       <p className="font-semibold text-slate-950">Your one desk change</p>
                       <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_auto_1fr] sm:items-center">
                         <div>
-                          <p className="font-medium text-slate-900">{quote.segments[0].resourceName}</p>
+                          <p className="font-medium text-slate-900">{deskLabel(quote.segments[0].resourceId, quote.segments[0].resourceName)}</p>
                           <p className="mt-1 text-sm text-slate-600">{formatFacilityTime(quote.segments[0].start)}–{formatFacilityTime(quote.segments[0].end)}</p>
                         </div>
                         <MoveRight className="hidden h-5 w-5 text-amber-700 sm:block" />
                         <div>
-                          <p className="font-medium text-slate-900">{quote.segments[1].resourceName}</p>
+                          <p className="font-medium text-slate-900">{deskLabel(quote.segments[1].resourceId, quote.segments[1].resourceName)}</p>
                           <p className="mt-1 text-sm text-slate-600">{formatFacilityTime(quote.segments[1].start)}–{formatFacilityTime(quote.segments[1].end)}</p>
                         </div>
                       </div>
@@ -1250,7 +1251,7 @@ export default function BookingExperienceWithDeskChange() {
                             : `The first ${hoursLabel(quote.includedHoursApplied)} use your remaining monthly allowance.`}{" "}
                           The additional {hoursLabel(quote.billableHours)} automatically use your {memberDiscountPercent}% member discount at {money(quote.hourlyRateCents)}/hour{quoteCapLabel ? `, capped at the ${quoteCapLabel.toLowerCase()}` : ""}.
                           {quote.membershipName === "Coworking Member" && quote.segmentPricing?.some((segment) => segment.tierId === "equipped") ? (
-                            <> Equipped seats (D5–D6) are not covered by Coworking Member hours.</>
+                            <> Equipped seats are not covered by Coworking Member hours.</>
                           ) : null}
                         </p>
                       ) : null}

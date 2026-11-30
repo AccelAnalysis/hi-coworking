@@ -129,10 +129,10 @@ export function ArchitecturalFloorPlan({
     >
       <title id={titleId}>Hi Coworking floor plan</title>
       <desc id={descId}>
-        Main room with desks D1 to D7. D1 and D2 sit at the ends of the conference table, D3 to D6 are window desks along
-        the south wall, and D7 is the staff-only reception desk by the west door. The lounge is on the right.
+        Main room with two conference-table seats, four window desks along the south wall, and the staff-only
+        reception desk by the west door. The lounge is on the right.
         {officeState && officeState !== "unoffered"
-          ? " The private office is the bookable right-hand room; booking it leaves D1 unsold."
+          ? " The private office is the bookable right-hand room; booking it closes one conference-table seat."
           : ""}
         {" "}Use the seat and room buttons or the List view to choose a space.
       </desc>

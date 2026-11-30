@@ -14,7 +14,7 @@ export function hourlyRate(cents: number): string {
 export function membershipSummary(tier: TierFacts): string {
   const window = `Book up to ${tier.bookingWindowDays} days ahead.`;
   if (tier.includedHoursPerMonth > 0) {
-    const seats = tier.includedSeatTiers?.includes("equipped") ? "D1–D6" : "D1–D4";
+    const seats = tier.includedSeatTiers?.includes("equipped") ? "every seat tier" : "Basic and Window sit-stand seats";
     const extra = tier.overageDiscountPercent
       ? `then ${tier.overageDiscountPercent}% off guest rates`
       : `then from ${hourlyRate(tier.extraHourlyRateCents)}`;
@@ -66,7 +66,7 @@ export const WELCOME_NEXT_STEPS: NextStep[] = [
   },
   {
     href: "/pricing",
-    label: "Plans and pricing",
+    label: "Membership plans",
     detail: "Compare plans, or change yours anytime.",
   },
   {
