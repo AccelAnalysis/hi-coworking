@@ -40,3 +40,14 @@ describe("booking public bundle", () => {
     expect([...external].filter((name) => !allowed.has(name))).toEqual([]);
   }, 120_000);
 });
+
+describe("seat-map callables", () => {
+  it("declare public invoke explicitly", () => {
+    const src = readFileSync("apps/functions/src/bookingSeatMap.ts", "utf8");
+    for (const name of ["booking_seatMapAvailability", "booking_seatMapQuote", "booking_seatMapBeginCheckout"]) {
+      const at = src.indexOf(`export const ${name} = onCall(`);
+      expect(at, name).toBeGreaterThan(-1);
+      expect(src.slice(at, at + 200), name).toContain('invoker: "public"');
+    }
+  });
+});

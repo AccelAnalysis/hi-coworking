@@ -148,7 +148,10 @@ function stripeLabel(price: SeatMapPrice) {
 }
 
 /** Per-resource availability across every chosen day. */
-export const booking_seatMapAvailability = onCall(async (request) => {
+// invoker "public": these callables were first created by a deploy that failed
+// its health checks, so the CLI never granted public invoke. Being explicit
+// makes every deploy (re)apply it, the same as the other booking callables.
+export const booking_seatMapAvailability = onCall({ invoker: "public" }, async (request) => {
   const data = (request.data || {}) as SeatMapRequest;
   const parsed = await parseRequest({ ...data, resourceId: "seat-1" }, request.auth?.uid);
   const offered = await loadResourceOfferingMap();
@@ -180,7 +183,7 @@ async function singleChoiceFor(resourceId: string, start: number, end: number) {
 }
 
 /** Itemized price for the seat sheet. Read-only: creates nothing. */
-export const booking_seatMapQuote = onCall(async (request) => {
+export const booking_seatMapQuote = onCall({ invoker: "public" }, async (request) => {
   const parsed = await parseRequest((request.data || {}) as SeatMapRequest, request.auth?.uid);
   const config = await loadSeatMapPricingConfig();
   const price = priceOrThrow(parsed, config);
@@ -233,7 +236,7 @@ export const booking_seatMapQuote = onCall(async (request) => {
 });
 
 export const booking_seatMapBeginCheckout = onCall(
-  { secrets: [stripeSecretKey, stripeWebhookSecret, seamApiKey, resendApiKey] },
+  { invoker: "public", secrets: [stripeSecretKey, stripeWebhookSecret, seamApiKey, resendApiKey] },
   async (request) => {
     const data = (request.data || {}) as SeatMapRequest & {
       successUrl?: string;
