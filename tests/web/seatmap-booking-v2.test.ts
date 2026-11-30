@@ -60,7 +60,7 @@ describe("current setup layout", () => {
   it("keeps tier looks to five fixed tiers with a color and a symbol", () => {
     const settings = normalizeSeatMapSettings({ tiers: [{ id: "window", color: "not-a-color", symbol: "blob", name: "" }] });
     expect(settings.tiers.map((tier) => tier.id)).toEqual(["basic", "window", "equipped", "private", "conference"]);
-    expect(settings.tiers[1]).toEqual({ id: "window", name: "Window sit-stand", color: "#0F766E", symbol: "diamond" });
+    expect(settings.tiers[1]).toEqual({ id: "window", name: "Window sit-stand", color: "#7C3AED", symbol: "diamond" });
   });
 });
 
@@ -152,8 +152,11 @@ describe("seat-map booking page copy", () => {
   const source = read("apps/web/src/components/seatmap/SeatMapBookingV2.tsx");
   const canvas = read("apps/web/src/components/seatmap/SeatMapCanvas.tsx");
 
-  it("shows no desk numbers and no hourly prices to visitors", () => {
+  it("takes seat numbers from the layout and shows no hourly prices", () => {
+    // D numbers come from layout data (map dot and seat sheet), never hard-coded copy.
     expect(source).not.toMatch(/\bD[1-7]\b/);
+    expect(source).toContain("function seatCode(");
+    expect(source).toContain("<SeatBadge tier={tier} item={item} size={40} />");
     expect(source).not.toMatch(/\/hr|per hour|hourly/i);
     // Visitor seat labels come from the tier and place, never the admin label.
     expect(canvas).toMatch(/mode === "design"|const design = mode === "design"/);
@@ -196,5 +199,57 @@ describe("seat-map designer", () => {
   it("writes nothing until Save, and records history outside state updaters", () => {
     expect(designer).not.toMatch(/setInterval|autosave/i);
     expect(designer).toContain("History is kept outside the updater");
+  });
+});
+
+describe("Jonathan's corrections (Nov 30, 11:50 AM)", () => {
+  const canvas = read("apps/web/src/components/seatmap/SeatMapCanvas.tsx");
+  const layout = rearrangedSeatMapLayout();
+  const byId = (id: string) => layout.elements.find((item) => item.id === id)!;
+  const byResource = (id: string) => layout.elements.find((item) => item.resourceId === id)!;
+
+  it("numbers the map D1-D7 like the reference, in tier-coloured dots", () => {
+    const codes = Object.fromEntries(
+      ["seat-1", "seat-2", "seat-3", "seat-4", "seat-5", "seat-6", "private-office"].map((id) => [id, byResource(id).code || byResource(id).label]),
+    );
+    expect(codes).toEqual({ "seat-1": "D1", "seat-2": "D2", "seat-3": "D3", "seat-4": "D4", "seat-5": "D5", "seat-6": "D6", "private-office": "D7" });
+    // Reference colours: blue D1/D2, purple D3/D4, orange D5/D6/D7.
+    expect(["seat-1", "seat-2"].map((id) => byResource(id).tierId)).toEqual(["basic", "basic"]);
+    expect(["seat-3", "seat-4"].map((id) => byResource(id).tierId)).toEqual(["window", "window"]);
+    expect(["seat-5", "seat-6"].map((id) => byResource(id).tierId)).toEqual(["equipped", "equipped"]);
+    const tiers = defaultSeatMapSettings().tiers;
+    const hue = (id: string) => tiers.find((tier) => tier.id === id)!.color;
+    expect(hue("basic")).toBe("#2F6FD0");
+    expect(hue("window")).toBe("#7C3AED");
+    expect(hue("equipped")).toBe("#D9771F");
+    expect(canvas).toContain("function SeatDot(");
+  });
+
+  it("makes every bookable target at least 44 px on a phone", () => {
+    // The map never shrinks below 796 px for its 980-unit plan.
+    const pxPerUnit = 796 / 980;
+    for (const plan of [currentSeatMapLayout(), layout]) {
+      for (const item of bookableSeatMapElements(plan).filter((entry) => !entry.staffOnly)) {
+        const pad = item.kind === "seat" ? 4 : item.variant === "table" ? 3 : 0;
+        expect((item.w + pad * 2) * pxPerUnit, `${plan.id} ${item.id} width`).toBeGreaterThanOrEqual(44);
+        expect((item.h + pad * 2) * pxPerUnit, `${plan.id} ${item.id} height`).toBeGreaterThanOrEqual(44);
+      }
+    }
+  });
+
+  it("slides D4 and D5 left and places the dashed dividers as drawn", () => {
+    expect(byId("pod-center")).toMatchObject({ x: 464, w: 56 });
+    expect(byId("pod-right")).toMatchObject({ x: 529, w: 56 });
+    expect(byId("pod-right").x + byId("pod-right").w).toBeLessThanOrEqual(590);
+    expect(byId("divider-1")).toMatchObject({ x: 253, y: 369, h: 112 });
+    expect(byId("divider-2")).toMatchObject({ x: 260, y: 403, w: 133 });
+    expect(byId("divider-3")).toMatchObject({ x: 521, y: 369, h: 112 });
+  });
+
+  it("drops the Lounge label and the private-office overlay", () => {
+    for (const plan of [currentSeatMapLayout(), layout]) {
+      expect(plan.elements.find((item) => item.id === "lounge-sofa")?.label).toBeUndefined();
+    }
+    expect(canvas).toContain('stroke={design ? "#CBD5E1" : "none"}');
   });
 });

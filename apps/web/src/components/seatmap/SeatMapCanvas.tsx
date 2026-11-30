@@ -90,7 +90,12 @@ function Structure({ item, showLabels }: { item: SeatMapElement; showLabels: boo
         </g>
       );
     case "label":
-      return <text x={w / 2} y={h / 2 + 4} textAnchor="middle" fill={LINE} fontSize="11" fontWeight="600">{item.label}</text>;
+      return item.variant === "pill" ? (
+        <g>
+          <rect width={w} height={h} rx={h / 2} fill="#F1F5F9" stroke={SOFT} strokeWidth="1.3" />
+          <text x={w / 2} y={h / 2 + 4} textAnchor="middle" fill="#334155" fontSize="10.5" fontWeight="700">{item.label}</text>
+        </g>
+      ) : <text x={w / 2} y={h / 2 + 4} textAnchor="middle" fill={LINE} fontSize="11" fontWeight="600">{item.label}</text>;
     case "fixture":
       return <Fixture item={item} showLabels={showLabels} />;
     default:
@@ -234,84 +239,106 @@ function Fixture({ item, showLabels }: { item: SeatMapElement; showLabels: boole
   }
 }
 
+/** Seat-dot radius in plan units: 36 units across, like the reference. */
+const DOT_R = 17;
+
+/**
+ * The numbered seat dot (D1-D7) in its tier colour, like the reference:
+ * white with a coloured ring and number; filled with a soft halo once
+ * picked; grey and struck through when taken.
+ */
+function SeatDot({ cx, cy, code, look, state, symbolOnly = false }: { cx: number; cy: number; code?: string; look: SeatMapTierLook; state: SeatState; symbolOnly?: boolean }) {
+  const selected = state === "selected";
+  const off = state === "unavailable";
+  const staff = state === "staff";
+  const color = off || staff ? "#94A3B8" : look.color;
+  return (
+    <g transform={`translate(${cx} ${cy})`} data-seat-dot={code || ""}>
+      {selected ? <circle r={DOT_R + 6} fill={look.color} fillOpacity={0.18} /> : null}
+      <circle
+        r={DOT_R}
+        fill={selected ? look.color : off || staff ? "#F1F5F9" : "#FFFFFF"}
+        stroke={color}
+        strokeWidth={selected ? 3 : 2.6}
+        strokeDasharray={staff ? "3 2.5" : undefined}
+      />
+      {code && !symbolOnly ? (
+        <text y={4.6} textAnchor="middle" fill={selected ? "#FFFFFF" : color} fontSize="13" fontWeight="700" fontFamily="var(--font-dm-sans), DM Sans, system-ui, sans-serif">
+          {code}
+        </text>
+      ) : (
+        <TierSymbolShape symbol={look.symbol} size={6} fill={selected ? "#FFFFFF" : color} />
+      )}
+      {off ? <line x1={-DOT_R * 0.72} y1={DOT_R * 0.72} x2={DOT_R * 0.72} y2={-DOT_R * 0.72} stroke="#94A3B8" strokeWidth="1.6" strokeLinecap="round" /> : null}
+    </g>
+  );
+}
+
+function dotCenter(item: SeatMapElement) {
+  return { cx: item.mx ?? item.w / 2, cy: item.my ?? item.h / 2 };
+}
+
 function SeatGlyph({ item, look, state }: { item: SeatMapElement; look: SeatMapTierLook; state: SeatState }) {
-  const { w, h } = item;
-  const size = Math.min(w, h);
-  const x = (w - size) / 2;
-  const y = (h - size) / 2;
-  // The chair, drawn like the plan's other chairs, carries a round tier marker.
-  let chairStroke = LINE;
-  let ring = look.color;
-  let fill = "#FFFFFF";
-  let symbolFill = look.color;
-  if (state === "selected") {
-    ring = NAVY;
-    fill = NAVY;
-    symbolFill = "#FFFFFF";
-    chairStroke = NAVY;
-  } else if (state === "unavailable") {
-    ring = "#CBD5E1";
-    fill = "#F1F5F9";
-    symbolFill = "#CBD5E1";
-    chairStroke = "#CBD5E1";
-  } else if (state === "staff") {
-    ring = "#94A3B8";
-    fill = "#F1F5F9";
-    chairStroke = "#94A3B8";
+  const { cx, cy } = dotCenter(item);
+  const code = item.code || item.label;
+  // A staff seat without a number is just a dashed chair (the staff pod).
+  if (state === "staff" && !code) {
+    return (
+      <g data-seat-state={state}>
+        <ChairOutline w={item.w} h={item.h} stroke="#64748B" dashed />
+      </g>
+    );
   }
-  const r = size * 0.3;
   return (
     <g data-seat-state={state}>
-      {state === "selected" ? <circle cx={w / 2} cy={h / 2} r={size * 0.56} fill={NAVY} fillOpacity={0.12} /> : null}
-      <g transform={`translate(${x} ${y})`}>
-        <ChairOutline w={size} h={size} stroke={chairStroke} dashed={state === "staff"} />
-      </g>
-      <g transform={`translate(${w / 2} ${h / 2 + size * 0.05})${item.rotation ? ` rotate(${-item.rotation})` : ""}`}>
-        <circle r={r} fill={fill} stroke={ring} strokeWidth={state === "selected" ? 2.4 : 2} strokeDasharray={state === "staff" ? "2.5 2" : undefined} />
-        {state === "selected" ? (
-          <path d="M -4.5 0.4 L -1.5 3.4 L 5 -3" fill="none" stroke="#FFFFFF" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-        ) : state === "staff" ? (
-          <rect x={-3.5} y={-3.5} width={7} height={7} rx={1.5} fill="none" stroke="#94A3B8" strokeWidth="1.3" />
-        ) : (
-          <TierSymbolShape symbol={look.symbol} size={size * 0.15} fill={symbolFill} />
-        )}
-        {state === "unavailable" ? <line x1={-r * 0.8} y1={r * 0.8} x2={r * 0.8} y2={-r * 0.8} stroke="#94A3B8" strokeWidth="1.5" strokeLinecap="round" /> : null}
+      {/* The whole desk-and-chair area highlights when picked. */}
+      {state === "selected" ? <rect width={item.w} height={item.h} rx={8} fill={look.color} fillOpacity={0.08} stroke={look.color} strokeOpacity={0.5} strokeWidth="1.2" /> : null}
+      <g transform={item.rotation ? `rotate(${-item.rotation} ${item.w / 2} ${item.h / 2})` : undefined}>
+        <SeatDot cx={cx} cy={cy} code={code} look={look} state={state} />
       </g>
     </g>
   );
 }
 
-function RoomShape({ item, look, state, showLabels }: { item: SeatMapElement; look: SeatMapTierLook; state: SeatState; showLabels: boolean }) {
+function RoomShape({ item, look, state, showLabels, design }: { item: SeatMapElement; look: SeatMapTierLook; state: SeatState; showLabels: boolean; design: boolean }) {
   const { w, h } = item;
   const selected = state === "selected";
   const muted = state === "unavailable" || state === "hidden";
   const table = item.variant === "table";
+  if (!table) {
+    // A whole room (the private office): no overlay on the map, just its
+    // dot; the room itself is the tap target and tints when picked.
+    const { cx, cy } = dotCenter(item);
+    return (
+      <g data-room-state={state}>
+        <rect
+          width={w}
+          height={h}
+          fill={selected ? look.color : "transparent"}
+          fillOpacity={selected ? 0.07 : 0}
+          stroke={design ? "#CBD5E1" : "none"}
+          strokeDasharray={design ? "6 4" : undefined}
+        />
+        <SeatDot cx={cx} cy={cy} code={item.code} look={look} state={muted ? "unavailable" : state} />
+      </g>
+    );
+  }
   return (
     <g data-room-state={state}>
       <rect
         width={w}
         height={h}
         rx={10}
-        fill={table ? (selected ? "#EEF0F6" : "#FFFFFF") : selected ? NAVY : muted ? "#F1F5F9" : look.color}
-        fillOpacity={table ? 1 : selected ? 0.12 : muted ? 0.8 : 0.07}
-        stroke={selected ? NAVY : muted ? "#CBD5E1" : table ? "#334155" : look.color}
+        fill={selected ? "#EEF0F6" : "#FFFFFF"}
+        stroke={selected ? NAVY : muted ? "#CBD5E1" : "#334155"}
         strokeWidth={selected ? 2.5 : 1.5}
-        strokeDasharray={table ? undefined : "6 4"}
       />
-      <g transform={`translate(${w / 2} ${table ? h / 2 : 22})${item.rotation ? ` rotate(${-item.rotation})` : ""}`}>
-        <g transform="translate(0 -6)">
-          {selected ? (
-            <path d="M -6 0.5 L -2 4.5 L 6.5 -4" fill="none" stroke={NAVY} strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
-          ) : (
-            <TierSymbolShape symbol={look.symbol} size={6} fill={muted ? "#CBD5E1" : look.color} />
-          )}
-        </g>
-        {showLabels ? (
-          <text y={12} textAnchor="middle" fill={muted ? "#94A3B8" : LINE} fontSize="10" fontWeight="700" letterSpacing="0.04em">
-            {(item.label || look.name).toUpperCase()}
-          </text>
-        ) : null}
-      </g>
+      {showLabels ? (
+        <text x={w / 2} y={h / 2 + 4} textAnchor="middle" fill={muted ? "#94A3B8" : "#334155"} fontSize="11" fontWeight="700" letterSpacing="0.06em"
+          transform={item.rotation ? `rotate(${-item.rotation} ${w / 2} ${h / 2})` : undefined}>
+          {(item.label || look.name).toUpperCase()}
+        </text>
+      ) : null}
     </g>
   );
 }
@@ -355,7 +382,9 @@ export function SeatMapCanvas({
   const design = mode === "design";
   // Draw floor first, then structure, then furniture, then bookables on top.
   const order = (item: SeatMapElement) =>
-    item.kind === "zone" ? 0 : item.kind === "room" && item.variant !== "table" ? 1 : item.kind === "seat" ? 4 : item.kind === "room" ? 3 : 2;
+    // Whole rooms (the private office) go last: an invisible tap target over
+    // the room's furniture, with the room's dot on top.
+    item.kind === "zone" ? 0 : item.kind === "room" && item.variant !== "table" ? (design ? 1 : 5) : item.kind === "seat" ? 4 : item.kind === "room" ? 3 : 2;
   const elements = [...layout.elements].sort((a, b) => order(a) - order(b));
   const selected = design ? layout.elements.find((item) => item.id === selectedId) : undefined;
 
@@ -395,7 +424,7 @@ export function SeatMapCanvas({
         const body = item.kind === "seat"
           ? <SeatGlyph item={item} look={look} state={item.staffOnly && !design ? "staff" : state} />
           : item.kind === "room"
-            ? <RoomShape item={item} look={look} state={state} showLabels />
+            ? <RoomShape item={item} look={look} state={state} showLabels design={design} />
             : <Structure item={item} showLabels />;
 
         if (design) {
@@ -409,12 +438,6 @@ export function SeatMapCanvas({
               style={{ cursor: "move" }}
             >
               {body}
-              {item.kind === "seat" && item.label ? (
-                <text x={item.w / 2} y={item.h + 12} textAnchor="middle" fill="#64748B" fontSize="9" fontWeight="600"
-                  transform={item.rotation ? `rotate(${-item.rotation} ${item.w / 2} ${item.h / 2})` : undefined}>
-                  {item.label}
-                </text>
-              ) : null}
             </g>
           );
         }
@@ -424,7 +447,9 @@ export function SeatMapCanvas({
         }
         const disabled = state === "unavailable";
         const label = labelFor ? labelFor(item, state) : look.name;
-        const hitPad = item.kind === "seat" ? 9 : 0;
+        // The element box is the whole desk-and-chair area (or room); a little
+        // padding keeps every target at least 44 px on phones.
+        const hitPad = item.kind === "seat" ? 4 : item.variant === "table" ? 3 : 0;
         return (
           <g
             key={item.id}

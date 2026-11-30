@@ -35,10 +35,12 @@ export type SeatMapTierLook = {
 };
 
 export const DEFAULT_SEAT_MAP_TIER_LOOKS: SeatMapTierLook[] = [
-  { id: "basic", name: "Basic", color: "#64748B", symbol: "circle" },
-  { id: "window", name: "Window sit-stand", color: "#0F766E", symbol: "diamond" },
-  { id: "equipped", name: "Equipped", color: "#B45309", symbol: "star" },
-  { id: "private", name: "Private office", color: "#4338CA", symbol: "square" },
+  // Dot colours follow the floor-plan reference: blue Basic, purple Window
+  // sit-stand, orange Equipped and the private office (premium).
+  { id: "basic", name: "Basic", color: "#2F6FD0", symbol: "circle" },
+  { id: "window", name: "Window sit-stand", color: "#7C3AED", symbol: "diamond" },
+  { id: "equipped", name: "Equipped", color: "#D9771F", symbol: "star" },
+  { id: "private", name: "Private office", color: "#C2410C", symbol: "square" },
   { id: "conference", name: "Conference room", color: "#334155", symbol: "hexagon" },
 ];
 
@@ -110,8 +112,13 @@ export type SeatMapElement = {
   h: number;
   /** Degrees clockwise around the element's center. */
   rotation: number;
-  /** Admin-only name (never shown to visitors for seats), or text for labels and zones. */
+  /** Seat number shown inside its dot and in the seat sheet (D1-D7), or text for labels and zones. */
   label?: string;
+  /** Number shown in a room's dot, e.g. D7 for the private office. */
+  code?: string;
+  /** Centre of the seat dot inside the element box (defaults to the box centre). */
+  mx?: number;
+  my?: number;
   /** Where the seat is, in words visitors see (screen readers, list view), e.g. "Window pod, left". */
   hint?: string;
   /** Booking resource for seats and rooms, e.g. seat-3, private-office, mode-conference. */
@@ -250,19 +257,22 @@ function seatMapShell(): SeatMapElement[] {
     el("printer", "fixture", 554, 282, 56, 56, { variant: "printer", label: "Print" }),
     // Lounge: couch with a side chair at each end (not bookable)
     el("lounge-chair-1", "fixture", 636, 286, 34, 34, { variant: "lounge-chair" }),
-    el("lounge-sofa", "fixture", 636, 328, 52, 104, { variant: "sofa", label: "Lounge" }),
+    el("lounge-sofa", "fixture", 636, 328, 52, 104, { variant: "sofa" }),
     el("lounge-chair-2", "fixture", 636, 438, 34, 34, { variant: "lounge-chair" }),
-    // Private office: executive L-desk, its chair and the bookable room
+    // Private office: the whole room is bookable (no overlay drawn); its dot
+    // sits on the executive L-desk.
     el("private-office", "room", 704, 84, 224, 322, {
       variant: "area",
+      mx: 88,
+      my: 167,
       resourceId: "private-office",
       tierId: "private",
       label: "Private office",
       amenityIds: ["door", "display", "power", "window"],
     }),
-    el("office-desk-a", "desk", 768, 196, 44, 110, { variant: "office" }),
-    el("office-desk-b", "desk", 768, 306, 148, 42, { variant: "office" }),
-    el("office-chair", "fixture", 845, 233, 22, 22, { variant: "chair", rotation: 90 }),
+    el("office-desk-a", "desk", 768, 192, 45, 106, { variant: "office" }),
+    el("office-desk-b", "desk", 768, 298, 149, 38, { variant: "office" }),
+    el("office-chair", "fixture", 845, 235, 26, 26, { variant: "chair", rotation: 90 }),
   ];
 }
 
@@ -290,22 +300,31 @@ export function currentSeatMapLayout(): SeatMapLayoutDoc {
     el("conf-chair-2", "fixture", 414, 213, 22, 22, { variant: "chair" }),
     el("conf-chair-3", "fixture", 321, 313, 22, 22, { variant: "chair", rotation: 180 }),
     el("conf-chair-4", "fixture", 414, 313, 22, 22, { variant: "chair", rotation: 180 }),
-    el("seat-1", "seat", 249, 257, 34, 34, { rotation: 270, resourceId: "seat-1", hint: "Table, left end", tierId: "basic", label: "D1", amenityIds: ["power"] }),
-    el("seat-2", "seat", 474, 257, 34, 34, { rotation: 90, resourceId: "seat-2", hint: "Table, right end", tierId: "basic", label: "D2", amenityIds: ["power"] }),
+    // Seats: the whole desk-and-chair area is the tap target; the numbered
+    // dot sits on the desk.
+    el("chair-d1", "fixture", 253, 262, 24, 24, { variant: "chair", rotation: 270 }),
+    el("chair-d2", "fixture", 480, 262, 24, 24, { variant: "chair", rotation: 90 }),
+    el("seat-1", "seat", 249, 246, 66, 56, { mx: 53, my: 28, resourceId: "seat-1", hint: "Table, left end", tierId: "basic", label: "D1", amenityIds: ["power"] }),
+    el("seat-2", "seat", 441, 246, 67, 56, { mx: 14, my: 28, resourceId: "seat-2", hint: "Table, right end", tierId: "basic", label: "D2", amenityIds: ["power"] }),
     // Window desks along the south wall, divider behind the chairs
     el("divider-1", "divider", 210, 396, 408, 4),
     el("desk-3", "desk", 248, 428, 82, 54),
     el("desk-4", "desk", 342, 428, 82, 54),
     el("desk-5", "desk", 436, 428, 82, 54),
     el("desk-6", "desk", 530, 428, 82, 54),
-    el("seat-3", "seat", 272, 403, 34, 34, { resourceId: "seat-3", hint: "Window row, far left", tierId: "window", label: "D3", amenityIds: ["window", "sit-stand", "divider", "power"] }),
-    el("seat-4", "seat", 366, 403, 34, 34, { resourceId: "seat-4", hint: "Window row, left of center", tierId: "window", label: "D4", amenityIds: ["window", "sit-stand", "divider", "power"] }),
-    el("seat-5", "seat", 460, 403, 34, 34, { resourceId: "seat-5", hint: "Window row, right of center", tierId: "equipped", label: "D5", amenityIds: ["window", "sit-stand", "monitor", "dock", "divider", "power"] }),
-    el("seat-6", "seat", 554, 403, 34, 34, { resourceId: "seat-6", hint: "Window row, far right", tierId: "equipped", label: "D6", amenityIds: ["window", "sit-stand", "monitor", "dock", "divider", "power"] }),
+    el("chair-d3", "fixture", 277, 404, 24, 24, { variant: "chair" }),
+    el("chair-d4", "fixture", 371, 404, 24, 24, { variant: "chair" }),
+    el("chair-d5", "fixture", 465, 404, 24, 24, { variant: "chair" }),
+    el("chair-d6", "fixture", 559, 404, 24, 24, { variant: "chair" }),
+    el("seat-3", "seat", 248, 403, 82, 79, { mx: 41, my: 52, resourceId: "seat-3", hint: "Window row, far left", tierId: "window", label: "D3", amenityIds: ["window", "sit-stand", "divider", "power"] }),
+    el("seat-4", "seat", 342, 403, 82, 79, { mx: 41, my: 52, resourceId: "seat-4", hint: "Window row, left of center", tierId: "window", label: "D4", amenityIds: ["window", "sit-stand", "divider", "power"] }),
+    el("seat-5", "seat", 436, 403, 82, 79, { mx: 41, my: 52, resourceId: "seat-5", hint: "Window row, right of center", tierId: "equipped", label: "D5", amenityIds: ["window", "sit-stand", "monitor", "dock", "divider", "power"] }),
+    el("seat-6", "seat", 530, 403, 82, 79, { mx: 41, my: 52, resourceId: "seat-6", hint: "Window row, far right", tierId: "equipped", label: "D6", amenityIds: ["window", "sit-stand", "monitor", "dock", "divider", "power"] }),
     // Reception L-desk (staff only)
-    el("reception-a", "desk", 100, 318, 98, 36, { variant: "reception" }),
-    el("reception-b", "desk", 162, 354, 36, 84, { variant: "reception" }),
-    el("seat-7", "seat", 114, 371, 34, 34, { rotation: 270, resourceId: "seat-7", label: "D7", staffOnly: true }),
+    el("reception-a", "desk", 101, 311, 98, 32, { variant: "reception" }),
+    el("reception-b", "desk", 160, 343, 39, 95, { variant: "reception" }),
+    el("reception-chair", "fixture", 118, 358, 26, 26, { variant: "chair", rotation: 180 }),
+    el("seat-7", "seat", 101, 311, 98, 127, { mx: 77, my: 21, resourceId: "seat-7", label: "D7", staffOnly: true }),
   ];
   return {
     kind: "seatMapLayout",
@@ -330,34 +349,43 @@ export function currentSeatMapLayout(): SeatMapLayoutDoc {
  */
 export function rearrangedSeatMapLayout(): SeatMapLayoutDoc {
   const elements: SeatMapElement[] = [
-    ...seatMapShell(),
-    el("conference", "room", 355, 196, 154, 56, {
+    // The private office is D7 in this plan.
+    ...seatMapShell().map((item) => (item.id === "private-office" ? { ...item, code: "D7" } : item)),
+    // Conference table under the wall TV; its middle books the conference room
+    el("conference", "room", 320, 196, 185, 51, {
       variant: "table",
       resourceId: "mode-conference",
       tierId: "conference",
-      label: "Conference table",
+      label: "Conf table",
       amenityIds: ["display", "power"],
     }),
-    el("seat-1", "seat", 318, 207, 34, 34, { rotation: 270, resourceId: "seat-1", hint: "Conference table, left end", tierId: "basic", label: "D1", amenityIds: ["power", "display"] }),
-    el("seat-2", "seat", 512, 207, 34, 34, { rotation: 90, resourceId: "seat-2", hint: "Conference table, right end", tierId: "basic", label: "D2", amenityIds: ["power", "display"] }),
-    // Corner L-desk by the west entrance
-    el("ldesk-a", "desk", 100, 318, 98, 36, { variant: "reception" }),
-    el("ldesk-b", "desk", 162, 354, 36, 84, { variant: "reception" }),
-    el("seat-6", "seat", 114, 371, 34, 34, { rotation: 270, resourceId: "seat-6", hint: "Corner L-desk by the side door", tierId: "basic", label: "D6", amenityIds: ["power"] }),
+    // Basic: the shared conference table, one seat at each end
+    el("chair-d1", "fixture", 293, 209, 26, 26, { variant: "chair", rotation: 270 }),
+    el("chair-d2", "fixture", 505, 209, 26, 26, { variant: "chair", rotation: 90 }),
+    el("seat-1", "seat", 293, 196, 79, 51, { mx: 58, my: 27, resourceId: "seat-1", hint: "Conference table, left end", tierId: "basic", label: "D1", amenityIds: ["power", "display"] }),
+    el("seat-2", "seat", 455, 196, 76, 51, { mx: 24, my: 27, resourceId: "seat-2", hint: "Conference table, right end", tierId: "basic", label: "D2", amenityIds: ["power", "display"] }),
+    // Corner L-desk by the west entrance (premium, as drawn in the reference)
+    el("ldesk-a", "desk", 101, 311, 98, 32, { variant: "reception" }),
+    el("ldesk-b", "desk", 160, 343, 39, 95, { variant: "reception" }),
+    el("chair-d6", "fixture", 118, 358, 26, 26, { variant: "chair", rotation: 180 }),
+    el("seat-6", "seat", 101, 311, 98, 127, { mx: 77, my: 21, resourceId: "seat-6", hint: "Corner L-desk by the side door", tierId: "equipped", label: "D6", amenityIds: ["power"] }),
     // Staff pod above the left window pod
-    el("staff-pod", "desk", 271, 354, 82, 48),
-    el("staff-pod-label", "label", 277, 366, 70, 22, { label: "Staff only" }),
-    el("seat-7", "seat", 295, 329, 34, 34, { resourceId: "seat-7", label: "Staff", staffOnly: true }),
-    // Window pods and dividers
-    el("pod-left", "desk", 269, 414, 58, 68),
-    el("pod-center", "desk", 486, 416, 58, 68),
-    el("pod-right", "desk", 544, 416, 58, 68),
-    el("divider-1", "divider", 261, 351, 4, 130),
-    el("divider-2", "divider", 291, 394, 130, 4),
-    el("divider-3", "divider", 544, 359, 4, 130),
-    el("seat-3", "seat", 321, 431, 34, 34, { rotation: 90, resourceId: "seat-3", hint: "Window pod, left", tierId: "window", label: "D3", amenityIds: ["window", "sit-stand", "divider", "power"] }),
-    el("seat-4", "seat", 459, 435, 34, 34, { rotation: 270, resourceId: "seat-4", hint: "Window pod, center", tierId: "window", label: "D4", amenityIds: ["window", "sit-stand", "divider", "power"] }),
-    el("seat-5", "seat", 588, 435, 34, 34, { rotation: 90, resourceId: "seat-5", hint: "Window pod, right", tierId: "equipped", label: "D5", amenityIds: ["window", "sit-stand", "monitor", "dock", "divider", "power"] }),
+    el("staff-pod", "desk", 260, 355, 83, 47),
+    el("staff-pod-label", "label", 268, 366, 67, 22, { label: "Staff only", variant: "pill" }),
+    el("seat-7", "seat", 288, 336, 26, 22, { resourceId: "seat-7", staffOnly: true }),
+    // Window pods, chairs and the dashed dividers (as in the reference)
+    el("divider-1", "divider", 253, 369, 4, 112),
+    el("divider-2", "divider", 260, 403, 133, 4),
+    el("divider-3", "divider", 521, 369, 4, 112),
+    el("pod-left", "desk", 259, 411, 55, 70),
+    el("pod-center", "desk", 464, 411, 56, 70),
+    el("pod-right", "desk", 529, 411, 56, 70),
+    el("chair-d3", "fixture", 312, 433, 26, 26, { variant: "chair", rotation: 90 }),
+    el("chair-d4", "fixture", 443, 433, 26, 26, { variant: "chair", rotation: 270 }),
+    el("chair-d5", "fixture", 581, 433, 26, 26, { variant: "chair", rotation: 90 }),
+    el("seat-3", "seat", 259, 411, 77, 70, { mx: 30, my: 30, resourceId: "seat-3", hint: "Window pod, left", tierId: "window", label: "D3", amenityIds: ["window", "sit-stand", "divider", "power"] }),
+    el("seat-4", "seat", 444, 411, 76, 70, { mx: 49.5, my: 38, resourceId: "seat-4", hint: "Window pod, center", tierId: "window", label: "D4", amenityIds: ["window", "sit-stand", "divider", "power"] }),
+    el("seat-5", "seat", 529, 411, 76, 70, { mx: 27, my: 38, resourceId: "seat-5", hint: "Window pod, right", tierId: "equipped", label: "D5", amenityIds: ["window", "sit-stand", "monitor", "dock", "divider", "power"] }),
   ];
   return {
     kind: "seatMapLayout",
@@ -441,6 +469,9 @@ export function normalizeSeatMapElement(raw: unknown, index = 0): SeatMapElement
     rotation,
     label: str(r.label),
     hint: str(r.hint, 60),
+    code: str(r.code, 8),
+    mx: typeof r.mx === "number" && Number.isFinite(r.mx) ? num(r.mx, 0, -2000, 2000) : undefined,
+    my: typeof r.my === "number" && Number.isFinite(r.my) ? num(r.my, 0, -2000, 2000) : undefined,
     resourceId: str(r.resourceId, 60),
     tierId,
     amenityIds,
