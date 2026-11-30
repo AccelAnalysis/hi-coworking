@@ -1,0 +1,114 @@
+.banner {
+  background: #101d4b;
+  color: #eef0f6;
+  border-bottom: 1px solid rgba(197, 202, 219, 0.2);
+}
+
+.inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem 1.5rem;
+  width: 100%;
+  max-width: 80rem;
+  margin: 0 auto;
+  padding: 0.7rem 1rem;
+}
+
+.title {
+  margin: 0;
+  color: #ffffff;
+  font-family: var(--font-fraunces), Georgia, serif;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.25;
+}
+
+.lead {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.35rem 1rem;
+  min-width: 0;
+}
+
+.cta {
+  color: rgba(238, 240, 246, 0.82);
+  font-family: var(--font-dm-sans), "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: rgba(238, 240, 246, 0.35);
+  text-underline-offset: 3px;
+  transition: color 150ms ease, text-decoration-color 150ms ease;
+}
+
+.cta:hover,
+.cta:focus-visible {
+  color: #ffffff;
+  text-decoration-color: rgba(255, 255, 255, 0.8);
+}
+
+.cta:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.7);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+.clock {
+  display: flex;
+  flex-shrink: 0;
+  align-items: baseline;
+  gap: 1.15rem;
+}
+
+.unit {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35rem;
+}
+
+.value {
+  color: #ffffff;
+  font-family: var(--font-fraunces), Georgia, serif;
+  font-size: 1.125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+.unitLabel {
+  color: rgba(238, 240, 246, 0.68);
+  font-family: var(--font-dm-sans), "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  font-size: 0.625rem;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+@media (max-width: 639px) {
+  .inner {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+    padding: 0.7rem 1rem 0.75rem;
+  }
+
+  .title {
+    font-size: 0.98rem;
+  }
+
+  .clock {
+    width: 100%;
+    max-width: 19rem;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .value {
+    font-size: 1.05rem;
+  }
+}

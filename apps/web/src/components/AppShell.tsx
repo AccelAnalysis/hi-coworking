@@ -19,6 +19,7 @@ import { subscribeToUnreadCount } from "@/lib/firestore";
 import { isMyHiPath, MY_HI_HREF, MY_HI_LABEL } from "@/lib/myHiNav";
 import { AdminBackNavigation } from "@/components/AdminBackNavigation";
 import { HiLogo } from "@/components/HiLogo";
+import { OpeningCountdownBanner } from "@/components/OpeningCountdownBanner";
 import { SAYHI_FLOW } from "@/lib/sayhiFlags";
 
 const publicLinks = [
@@ -112,6 +113,7 @@ export function AppShell({
 
   return (
     <div className="flex min-h-dvh flex-col">
+      <OpeningCountdownBanner />
       <nav className={cn("sticky top-0 z-50 text-white shadow-lg", SAYHI_FLOW ? "bg-[#101D4B]" : "bg-slate-900")}>
         <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between px-4">
           <div className="flex items-center gap-8">

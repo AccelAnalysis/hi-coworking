@@ -47,6 +47,7 @@ describe("public launch gate (Coming Soon countdown)", () => {
     }
     expect(gate).toContain("isComingSoonPubliclyActive(settings, now)");
     expect(gate).toContain("resolvePublicLaunchAt(settings.launchAt)");
+    expect(gate).not.toContain("PUBLIC_PRELAUNCH_PRESENTATION");
     expect(gate).toContain("<LaunchCountdown launchAt={effectiveLaunchAt} />");
     expect(countdown).toContain("launchAt = PUBLIC_LAUNCH_AT");
   });

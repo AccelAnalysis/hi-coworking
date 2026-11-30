@@ -82,6 +82,9 @@ export function PublicSiteGate({ children }: { children: ReactNode }) {
   // pages instead of Coming Soon so reviewers can click through them.
   const previewBypass = SAYHI_FLOW && SAYHI_PREVIEW_DEMO;
   const bypassComingSoon = previewBypass || role === "staff" || role === "admin" || role === "master";
+  // Admin (siteSettings/public.comingSoonEnabled) decides whether visitors see
+  // Coming Soon. When it is off, the live site shows with the slim opening
+  // countdown banner from AppShell until the launch moment.
   const showComingSoon = isComingSoonPubliclyActive(settings, now) && !bypassComingSoon;
 
   if (authLoading || settingsLoading) {
