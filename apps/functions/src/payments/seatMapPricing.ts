@@ -29,6 +29,8 @@ export const SEAT_MAP_PRICING_MODEL = "seatmap-v1";
 export const SEAT_MAP_MAX_DAYS = 10;
 export const SEAT_MAP_TIME_ZONE = "America/New_York";
 export const CONFERENCE_RESOURCE_ID = "mode-conference";
+/** Visitor-facing name for every admin high-demand premium (sheet and Stripe receipt). */
+export const SEAT_MAP_PREMIUM_LABEL = "High-demand day";
 
 export type SeatMapDuration = "morning" | "afternoon" | "day";
 export type SeatMapBlock = "half_day" | "day";
@@ -329,7 +331,7 @@ export function priceSeatMapBooking(input: {
       const cents = premiumCents(premium, tierCents);
       if (cents <= 0) continue;
       premiumTotal += cents;
-      lines.push({ kind: "premium", id: premium.id, label: premium.name, cents });
+      lines.push({ kind: "premium", id: premium.id, label: SEAT_MAP_PREMIUM_LABEL, cents });
     }
     let addOnTotal = 0;
     for (const addOn of addOns) {
@@ -397,4 +399,68 @@ export function facilityTimestamp(date: string, minutes: number): number {
 export function windowFor(date: string, duration: SeatMapDuration): { start: number; end: number } {
   const spec = SEAT_MAP_DURATIONS[duration];
   return { start: facilityTimestamp(date, spec.startMinutes), end: facilityTimestamp(date, spec.endMinutes) };
+}
+
+/** "Tue Dec 1" for a facility date key. Formatted from the key itself, so no time-zone drift. */
+export function shortDayLabel(date: string): string {
+  const [year, month, day] = date.split("-").map(Number);
+  const d = new Date(Date.UTC(year, month - 1, day, 12));
+  const weekday = d.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" });
+  const mon = d.toLocaleDateString("en-US", { month: "short", timeZone: "UTC" });
+  return `${weekday} ${mon} ${day}`;
+}
+
+export type SeatMapReceiptLine = {
+  /** Stripe Checkout line name, e.g. "Window sit-stand · Full day · Tue Dec 1". */
+  label: string;
+  cents: number;
+  component: "tier" | "premium" | "addon";
+  date: string;
+  tierId: SeatMapTierId;
+  duration: SeatMapDuration;
+  /** Membership hours or account credit taken off this line, in cents. */
+  appliedCents: number;
+  refId: string;
+};
+
+/**
+ * Itemized receipt for Stripe Checkout and the seat sheet: one line per
+ * seat-day for the tier base, one per high-demand premium, one per add-on.
+ * `chargedDayCents[i]` is what day i actually costs after membership hours and
+ * account credit (from the hold quotes). The difference is taken off that
+ * day's tier line first, then premium, then add-ons, so the lines always sum to
+ * exactly the charged total and no line is negative. Zero lines are dropped.
+ */
+export function seatMapReceiptLines(price: SeatMapPrice, chargedDayCents?: readonly number[]): SeatMapReceiptLine[] {
+  const out: SeatMapReceiptLine[] = [];
+  price.days.forEach((day, index) => {
+    const charged = chargedDayCents ? Math.max(0, Math.min(day.totalCents, Math.round(chargedDayCents[index] ?? day.totalCents))) : day.totalCents;
+    let reduction = day.totalCents - charged;
+    const when = shortDayLabel(day.date);
+    for (const line of day.lines) {
+      if (line.kind === "membership") continue;
+      const applied = Math.min(reduction, line.cents);
+      reduction -= applied;
+      const cents = line.cents - applied;
+      if (cents <= 0) continue;
+      const label = line.kind === "tier"
+        ? `${SEAT_MAP_TIER_NAMES[day.tierId]} · ${durationLabel(day.duration)} · ${when}`
+        : `${line.label} · ${when}`;
+      out.push({
+        label,
+        cents,
+        component: line.kind,
+        date: day.date,
+        tierId: day.tierId,
+        duration: day.duration,
+        appliedCents: applied,
+        refId: line.id,
+      });
+    }
+  });
+  return out;
+}
+
+export function sumReceiptLines(lines: readonly SeatMapReceiptLine[]): number {
+  return lines.reduce((sum, line) => sum + line.cents, 0);
 }

@@ -55,6 +55,13 @@ export class StripeProvider implements PaymentProvider {
       purpose: input.purpose,
       purposeRefId: input.purposeRefId || "",
     };
+    const itemized = !isSubscription && input.itemizedLines?.length ? input.itemizedLines : null;
+    if (itemized) {
+      const sum = itemized.reduce((total, line) => total + line.amount, 0);
+      if (sum !== input.amount || itemized.some((line) => !Number.isInteger(line.amount) || line.amount <= 0)) {
+        throw new Error(`Itemized checkout lines (${sum}) do not match the amount (${input.amount}).`);
+      }
+    }
     const lineItem: Stripe.Checkout.SessionCreateParams.LineItem = isSubscription
       ? { price: input.metadata?.stripePriceId, quantity: 1 }
       : {
@@ -69,7 +76,19 @@ export class StripeProvider implements PaymentProvider {
     const sessionConfig: Stripe.Checkout.SessionCreateParams = {
       mode: isSubscription ? "subscription" : "payment",
       customer_email: input.metadata?.email,
-      line_items: [lineItem, ...(input.extraLineItems || [])],
+      line_items: itemized
+        ? itemized.map((line) => ({
+            price_data: {
+              currency: input.currency,
+              product_data: {
+                name: line.label.slice(0, 250),
+                ...(line.metadata ? { metadata: line.metadata } : {}),
+              },
+              unit_amount: line.amount,
+            },
+            quantity: 1,
+          }))
+        : [lineItem, ...(input.extraLineItems || [])],
       success_url: input.successUrl,
       cancel_url: input.cancelUrl,
       metadata: checkoutMetadata,

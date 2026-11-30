@@ -37,6 +37,13 @@ export interface CheckoutSessionInput {
   metadata?: Record<string, string>;
   mode?: "subscription" | "payment";
   lineItemLabel?: string; // For ad-hoc one-time payments
+  /**
+   * One-time payments only: itemized inline price_data lines (no Stripe
+   * products or prices are created in the catalog). Must sum to `amount`;
+   * replaces the single lineItemLabel line. Metadata goes on each line's
+   * product_data so receipts and reports can itemize components.
+   */
+  itemizedLines?: Array<{ label: string; amount: number; metadata?: Record<string, string> }>;
   /** Ask Stripe Checkout for the billing address (SayHi step 6). */
   collectBillingAddress?: boolean;
   /** Extra recurring prices (virtual address add-on, off by default). */

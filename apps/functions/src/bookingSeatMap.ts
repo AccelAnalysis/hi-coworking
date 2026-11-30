@@ -48,6 +48,8 @@ import {
   normalizeSeatMapPricingConfig,
   priceSeatMapBooking,
   seatMapExtrasForDay,
+  seatMapReceiptLines,
+  sumReceiptLines,
   windowFor,
   type SeatMapDuration,
   type SeatMapPrice,
@@ -196,15 +198,25 @@ export const booking_seatMapQuote = onCall(async (request) => {
   }
   const accountCreditAvailableCents = days[0]?.desk.accountCreditAvailableCents || 0;
   const accountCreditAppliedCents = Math.min(subtotalCents, accountCreditAvailableCents);
+  // Credit is used day by day in order, the same way checkout holds use it.
+  let creditLeft = accountCreditAppliedCents;
+  const chargedDayCents = days.map((day) => {
+    const used = Math.min(creditLeft, day.subtotalCents);
+    creditLeft -= used;
+    return day.subtotalCents - used;
+  });
+  const lines = seatMapReceiptLines(price, chargedDayCents);
   return {
     price,
+    // Exactly what Stripe Checkout will list; sums to totalCents.
+    lines,
     membershipName,
     includedHoursApplied,
     // Members: desk time their hours cover, per day, is subtracted here.
     membershipSavingsCents: Math.max(0, price.totalCents - subtotalCents),
     subtotalCents,
     accountCreditAppliedCents,
-    totalCents: subtotalCents - accountCreditAppliedCents,
+    totalCents: sumReceiptLines(lines),
     currency: "usd",
   };
 });
@@ -291,6 +303,18 @@ export const booking_seatMapBeginCheckout = onCall(
     }
 
     const totalCents = holds.reduce((sum, hold) => sum + hold.quote.totalCents, 0);
+    const receiptLines = seatMapReceiptLines(price, holds.map((hold) => hold.quote.totalCents));
+    if (sumReceiptLines(receiptLines) !== totalCents) {
+      // Membership pricing raised a day above the seat-map price: never
+      // charge an amount the itemized lines don't explain.
+      await Promise.all(holds.map((hold) => db().collection("bookingHolds").doc(hold.id).update({
+        status: "EXPIRED",
+        expiredAt: Date.now(),
+        expiresAt: Date.now(),
+      }).catch(() => undefined)));
+      logger.error("Seat-map receipt mismatch", { groupId, totalCents, lines: sumReceiptLines(receiptLines) });
+      throw new HttpsError("internal", "We could not price this booking. Your card has not been charged.");
+    }
     const holdIds = holds.map((hold) => hold.id);
     const expiresAt = Math.min(...holds.map((hold) => hold.expiresAt));
 
@@ -340,6 +364,19 @@ export const booking_seatMapBeginCheckout = onCall(
       collectBillingAddress: true,
       saveCardForLaterCharges: sayhiFlowEnabled(),
       lineItemLabel: stripeLabel(price),
+      itemizedLines: receiptLines.map((line) => ({
+        label: line.label,
+        amount: line.cents,
+        metadata: {
+          component: line.component,
+          tier: line.tierId,
+          date: line.date,
+          duration: line.duration,
+          ref: line.refId,
+          seatMapGroupId: groupId,
+          ...(line.appliedCents > 0 ? { appliedCents: String(line.appliedCents) } : {}),
+        },
+      })),
       metadata: {
         paymentId: payment.id,
         holdId: holdIds[0],

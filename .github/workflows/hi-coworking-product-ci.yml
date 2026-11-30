@@ -151,6 +151,8 @@ jobs:
         run: >-
           npx vitest run
           tests/functions/home-map-runtime-safety.test.ts
+          tests/functions/seat-map-pricing.test.ts
+          tests/functions/seat-map-stripe-lines.test.ts
           tests/functions/seam-webhook.test.ts
           tests/functions/access-no-show.test.ts
           tests/functions/access-ready-email.test.ts

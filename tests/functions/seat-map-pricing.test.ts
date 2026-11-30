@@ -7,6 +7,9 @@ import {
   normalizeSeatMapPricingConfig,
   priceSeatMapBooking,
   seatMapExtrasForDay,
+  seatMapReceiptLines,
+  shortDayLabel,
+  sumReceiptLines,
   tierForResource,
   windowFor,
   type SeatMapPricingConfig,
@@ -138,5 +141,56 @@ describe("seat-map tier prices", () => {
     const d = windowFor("2026-07-01", "day");
     expect(new Date(d.start).toISOString()).toBe("2026-07-01T12:00:00.000Z");
     expect((d.end - d.start) / 3_600_000).toBe(9);
+  });
+});
+
+describe("seat-map Stripe receipt lines", () => {
+  const premiumConfig = config({
+    demandPremiums: [
+      { id: "dec-rush", name: "December rush", startDate: "2026-12-01", endDate: "2026-12-01", kind: "flat", amountCents: 1000, active: true },
+    ],
+    addOns: [{ id: "locker", name: "Day locker", halfDayCents: 300, dayCents: 500, active: true }],
+  });
+
+  it("itemizes tier base per seat-day, a High-demand day line, and add-ons", () => {
+    const price = priceSeatMapBooking({
+      resourceId: "seat-3",
+      duration: "day",
+      dates: ["2026-12-02", "2026-12-01"],
+      addOnIds: ["locker"],
+      config: premiumConfig,
+    });
+    const lines = seatMapReceiptLines(price);
+    expect(lines.map((line) => [line.label, line.cents, line.component])).toEqual([
+      ["Window sit-stand · Full day · Tue Dec 1", 6500, "tier"],
+      ["High-demand day · Tue Dec 1", 1000, "premium"],
+      ["Day locker · Tue Dec 1", 500, "addon"],
+      ["Window sit-stand · Full day · Wed Dec 2", 6500, "tier"],
+      ["Day locker · Wed Dec 2", 500, "addon"],
+    ]);
+    expect(lines.every((line) => line.tierId === "window" && line.duration === "day")).toBe(true);
+    expect(sumReceiptLines(lines)).toBe(price.totalCents);
+    expect(price.totalCents).toBe(6500 + 1000 + 500 + 6500 + 500);
+  });
+
+  it("takes membership hours or credit off the tier line first and still sums to the charge", () => {
+    const price = priceSeatMapBooking({
+      resourceId: "seat-3",
+      duration: "day",
+      dates: ["2026-12-01", "2026-12-02"],
+      addOnIds: ["locker"],
+      config: premiumConfig,
+    });
+    // Day 1 fully covered except $3; day 2 charged in full.
+    const charged = [300, price.days[1].totalCents];
+    const lines = seatMapReceiptLines(price, charged);
+    expect(sumReceiptLines(lines)).toBe(300 + price.days[1].totalCents);
+    expect(lines.every((line) => line.cents > 0)).toBe(true);
+    expect(lines[0]).toMatchObject({ label: "Day locker · Tue Dec 1", cents: 300, appliedCents: 200 });
+  });
+
+  it("formats day labels from the date key without time-zone drift", () => {
+    expect(shortDayLabel("2026-12-01")).toBe("Tue Dec 1");
+    expect(shortDayLabel("2027-01-01")).toBe("Fri Jan 1");
   });
 });
