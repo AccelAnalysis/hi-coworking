@@ -47,6 +47,11 @@ async function resolveFirebaseEnv() {
   };
 }
 
+const CATALOG_SEED_IDS = [
+  "power-now-clarity-creates-speed",
+  "power-now-start-quicker",
+];
+
 function extractIds(rows) {
   return rows
     .map((row) => row?.document?.name)
@@ -103,7 +108,7 @@ async function main() {
   }
 
   const rows = await response.json();
-  const ids = extractIds(Array.isArray(rows) ? rows : []);
+  const ids = [...extractIds(Array.isArray(rows) ? rows : []), ...CATALOG_SEED_IDS];
   await writeFile(targetPath, toModuleContent(ids), "utf8");
   console.log(`[bookstore:sync] Synced ${ids.length} published book IDs.`);
 }
