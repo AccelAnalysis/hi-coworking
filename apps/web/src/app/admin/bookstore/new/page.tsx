@@ -60,6 +60,7 @@ function BookEditorContent() {
   const [requireLoginToPurchase, setRequireLoginToPurchase] = useState(false);
   const [requireLoginToAccessContent, setRequireLoginToAccessContent] = useState(false);
   const [published, setPublished] = useState(false);
+  const [inPersonOrder, setInPersonOrder] = useState(false);
   const [existingBundleIds, setExistingBundleIds] = useState<string[]>([]);
 
   useEffect(() => {
@@ -89,6 +90,7 @@ function BookEditorContent() {
         setRequireLoginToPurchase(book.requireLoginToPurchase);
         setRequireLoginToAccessContent(book.requireLoginToAccessContent);
         setPublished(book.published);
+        setInPersonOrder(book.inPersonOrder === "front_desk");
       })
       .catch((loadError) => {
         console.error("Failed to load book", loadError);
@@ -160,6 +162,7 @@ function BookEditorContent() {
         seriesTitle: seriesTitle.trim() || undefined,
         seriesOrder: seriesTitle.trim() ? seriesOrder : undefined,
         featuredRank,
+        inPersonOrder: inPersonOrder ? "front_desk" : undefined,
         published,
         updatedAt: Date.now(),
       };
@@ -189,6 +192,7 @@ function BookEditorContent() {
           seriesTitle: base.seriesTitle,
           seriesOrder: base.seriesOrder,
           featuredRank,
+          inPersonOrder: inPersonOrder ? "front_desk" : undefined,
           published,
           createdBy: user.uid,
           createdAt: Date.now(),
@@ -342,6 +346,7 @@ function BookEditorContent() {
                 <input type="number" min={1} value={featuredRank ?? ""} onChange={(event) => setFeaturedRank(event.target.value ? Number(event.target.value) : undefined)} className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5" />
               </label>
               <label className="mt-6 inline-flex items-center gap-2 text-sm font-medium text-slate-700"><input type="checkbox" checked={published} onChange={(event) => setPublished(event.target.checked)} /> Published</label>
+              <label className="mt-3 inline-flex items-center gap-2 text-sm font-medium text-slate-700"><input type="checkbox" checked={inPersonOrder} onChange={(event) => setInPersonOrder(event.target.checked)} /> Visitors can order this title at the Hi Coworking front desk</label>
             </div>
           </section>
 

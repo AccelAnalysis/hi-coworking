@@ -2154,6 +2154,9 @@ export const bookDocSchema = z.object({
   tags: z.array(z.string()).default([]),
   featuredRank: z.number().optional(),           // lower = more featured
 
+  // In-person ordering (no online payment). Visitors can ask at the named desk.
+  inPersonOrder: z.enum(["front_desk"]).optional(),
+
   // Status
   published: z.boolean().default(false),
 

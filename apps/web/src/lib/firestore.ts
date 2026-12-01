@@ -23,6 +23,7 @@ import {
   type DocumentData,
 } from "firebase/firestore";
 import { isLegacyPlatformInviteRecord } from "./referralDomains";
+import { getCatalogBook, mergeBookstoreCatalog } from "./bookstoreCatalog";
 import { deleteObject, getDownloadURL, ref, uploadBytes } from "firebase/storage";
 import { db, storage } from "./firebase";
 import {
@@ -1516,8 +1517,15 @@ export async function getPublishedBooks(): Promise<BookDoc[]> {
     where("published", "==", true),
     limit(100)
   );
-  const snap = await getDocs(q);
-  return snap.docs.map((d) => d.data() as BookDoc);
+  try {
+    const snap = await getDocs(q);
+    return mergeBookstoreCatalog(snap.docs.map((d) => d.data() as BookDoc)).filter(
+      (book) => book.published,
+    );
+  } catch (error) {
+    console.error("Failed to load published books from Firestore", error);
+    return mergeBookstoreCatalog([]).filter((book) => book.published);
+  }
 }
 
 export async function getBooksBySeries(seriesTitle: string): Promise<BookDoc[]> {
@@ -1527,22 +1535,39 @@ export async function getBooksBySeries(seriesTitle: string): Promise<BookDoc[]> 
     // Rules only let the public list published books, so the query must say so.
     where("published", "==", true)
   );
-  const snap = await getDocs(q);
-  return snap.docs
-    .map((d) => d.data() as BookDoc)
-    .filter((b) => b.published)
+  let loaded: BookDoc[] = [];
+  try {
+    const snap = await getDocs(q);
+    loaded = snap.docs.map((d) => d.data() as BookDoc);
+  } catch (error) {
+    console.error("Failed to load series books from Firestore", error);
+  }
+  return mergeBookstoreCatalog(loaded)
+    .filter((b) => b.published && b.seriesTitle === seriesTitle)
     .sort((a, b) => (a.seriesOrder ?? 999) - (b.seriesOrder ?? 999));
 }
 
 export async function getAllBooks(): Promise<BookDoc[]> {
   const q = query(collection(db, "books"), orderBy("createdAt", "desc"));
-  const snap = await getDocs(q);
-  return snap.docs.map((d) => d.data() as BookDoc);
+  try {
+    const snap = await getDocs(q);
+    return mergeBookstoreCatalog(snap.docs.map((d) => d.data() as BookDoc)).sort(
+      (a, b) => (b.createdAt || 0) - (a.createdAt || 0),
+    );
+  } catch (error) {
+    console.error("Failed to load all books from Firestore", error);
+    return mergeBookstoreCatalog([]).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  }
 }
 
 export async function getBook(bookId: string): Promise<BookDoc | null> {
-  const snap = await getDoc(doc(db, "books", bookId));
-  return snap.exists() ? (snap.data() as BookDoc) : null;
+  try {
+    const snap = await getDoc(doc(db, "books", bookId));
+    if (snap.exists()) return snap.data() as BookDoc;
+  } catch (error) {
+    console.error("Failed to load book from Firestore", error);
+  }
+  return getCatalogBook(bookId);
 }
 
 export async function saveBook(book: BookDoc): Promise<void> {
@@ -1553,7 +1578,18 @@ export async function updateBook(
   bookId: string,
   data: Partial<BookDoc>
 ): Promise<void> {
-  await updateDoc(doc(db, "books", bookId), { ...data, updatedAt: Date.now() });
+  const ref = doc(db, "books", bookId);
+  const snap = await getDoc(ref);
+  if (!snap.exists()) {
+    const seed = getCatalogBook(bookId);
+    if (!seed) {
+      await updateDoc(ref, { ...data, updatedAt: Date.now() });
+      return;
+    }
+    await setDoc(ref, { ...seed, ...data, id: bookId, updatedAt: Date.now() });
+    return;
+  }
+  await updateDoc(ref, { ...data, updatedAt: Date.now() });
 }
 
 export async function deleteBook(bookId: string): Promise<void> {

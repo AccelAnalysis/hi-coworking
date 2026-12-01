@@ -3,10 +3,11 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ArrowLeft, BookOpen, Check, ExternalLink, Loader2, MapPin, ShoppingBag } from "lucide-react";
+import { ArrowLeft, BookOpen, Check, Loader2, MapPin, ShoppingBag } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { useAuth } from "@/lib/authContext";
 import { getBook, trackAffiliateClick } from "@/lib/firestore";
+import { affiliateCtaLabel, bookFormatNote, frontDeskOrderCopy } from "@/lib/bookstoreCatalog";
 import {
   createBookstoreCheckoutFn,
   getBookstorePublicStockFn,
@@ -197,13 +198,13 @@ export default function BookstoreItemPage() {
 
   return (
     <AppShell>
-      <main className="mx-auto w-full max-w-6xl px-5 pb-24 pt-8 sm:px-8 md:pt-12">
-        <Link href="/bookstore" className="inline-flex items-center gap-2 text-sm font-semibold text-slate-600 hover:text-slate-950">
-          <ArrowLeft className="h-4 w-4" /> Bookstore
+      <main className="mx-auto w-full max-w-7xl px-5 pb-24 pt-8 sm:px-8 md:pt-12">
+        <Link href="/bookstore" className="inline-flex items-center text-sm font-semibold text-[#101D4B] underline decoration-[#101D4B]/30 underline-offset-2 hover:decoration-[#101D4B]">
+          Bookstore
         </Link>
 
-        <div className="mt-8 grid gap-10 md:grid-cols-[minmax(260px,0.8fr)_minmax(0,1.2fr)] md:gap-14">
-          <div className="mx-auto w-full max-w-sm">
+        <div className="mt-8 grid gap-10 lg:grid-cols-[minmax(280px,0.9fr)_minmax(0,1.3fr)] lg:items-start lg:gap-16 xl:gap-20">
+          <div className="mx-auto w-full max-w-md lg:mx-0 lg:max-w-none">
             <div className="aspect-[3/4] overflow-hidden rounded-[1.75rem] bg-slate-100 shadow-md">
               {book.coverImageUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -214,15 +215,18 @@ export default function BookstoreItemPage() {
             </div>
           </div>
 
-          <div className="flex flex-col justify-center">
+          <div className="flex flex-col justify-center lg:pt-4">
             {book.seriesTitle && <p className="text-sm font-semibold text-slate-500">{book.seriesTitle}{book.seriesOrder ? ` · Book ${book.seriesOrder}` : ""}</p>}
-            <h1 className="font-display mt-2 text-4xl font-semibold tracking-[-0.03em] text-slate-950 md:text-5xl">{book.title}</h1>
-            <p className="mt-2 text-base text-slate-500">by {book.author}</p>
-            {book.description && <p className="mt-6 max-w-2xl whitespace-pre-line text-base leading-7 text-slate-650">{book.description}</p>}
+            <h1 className="font-display mt-2 text-4xl font-semibold tracking-[-0.03em] text-[#101D4B] md:text-5xl">{book.title}</h1>
+            <p className="mt-2 text-base text-slate-600">by {book.author}</p>
+            {book.description && <p className="mt-6 max-w-2xl whitespace-pre-line text-base leading-7 text-slate-600">{book.description}</p>}
+            {bookFormatNote(book) && (
+              <p className="mt-3 text-sm font-medium text-[#101D4B]">{bookFormatNote(book)}</p>
+            )}
 
             {isBrowseOnly ? (
               <div className="mt-8 max-w-xl rounded-2xl bg-slate-50 p-5">
-                <p className="font-semibold text-slate-900">Available to read at Hi Coworking</p>
+                <p className="font-semibold text-[#101D4B]">Available to read at Hi Coworking</p>
                 <p className="mt-1 text-sm leading-6 text-slate-600">This copy is part of the in-space shelf and is not currently offered for purchase.</p>
               </div>
             ) : isAffiliate ? (
@@ -232,10 +236,13 @@ export default function BookstoreItemPage() {
                   target="_blank"
                   rel="noopener noreferrer nofollow"
                   onClick={handleAffiliateClick}
-                  className="inline-flex items-center gap-2 rounded-full bg-slate-950 px-6 py-3.5 text-sm font-semibold text-white"
+                  className="inline-flex min-h-12 items-center justify-center rounded-full bg-[#101D4B] px-6 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-[#1B2A63] focus-visible:outline focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-[#101D4B]"
                 >
-                  Buy from {book.affiliateNetwork || "partner"} <ExternalLink className="h-4 w-4" />
+                  {affiliateCtaLabel(book)}
                 </a>
+                {frontDeskOrderCopy(book) && (
+                  <p className="mt-4 max-w-md text-sm leading-6 text-slate-600">{frontDeskOrderCopy(book)}</p>
+                )}
                 <p className="mt-3 text-xs leading-5 text-slate-500">Hi Coworking may earn a commission from this link at no additional cost to you.</p>
               </div>
             ) : (
