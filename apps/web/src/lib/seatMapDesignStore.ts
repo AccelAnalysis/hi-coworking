@@ -23,15 +23,21 @@ export type SeatMapDesignState = {
   layout: SeatMapLayoutDoc;
   /** "saved" when read from Firestore, "builtin" when nothing is saved yet or reads failed. */
   source: "saved" | "builtin";
+  /**
+   * The saved settings or the active layout couldn't be read (offline, slow
+   * network gave up, missing doc). `layout` is then only the built-in
+   * fallback; the booking page shows a retry instead of an old drawing.
+   */
+  readFailed?: boolean;
 };
 
-export async function loadSeatMapSettings(): Promise<{ settings: SeatMapSettingsDoc; saved: boolean }> {
+export async function loadSeatMapSettings(): Promise<{ settings: SeatMapSettingsDoc; saved: boolean; failed?: boolean }> {
   try {
     const snap = await getDoc(doc(db, "siteSettings", SEAT_MAP_SETTINGS_DOC));
     if (!snap.exists()) return { settings: defaultSeatMapSettings(), saved: false };
     return { settings: normalizeSeatMapSettings(snap.data()), saved: true };
   } catch {
-    return { settings: defaultSeatMapSettings(), saved: false };
+    return { settings: defaultSeatMapSettings(), saved: false, failed: true };
   }
 }
 
@@ -48,10 +54,10 @@ export async function loadSeatMapLayout(layoutId: string): Promise<SeatMapLayout
 
 /** The layout visitors see: the active one, or the built-in current setup. */
 export async function loadActiveSeatMap(): Promise<SeatMapDesignState> {
-  const { settings, saved } = await loadSeatMapSettings();
+  const { settings, saved, failed } = await loadSeatMapSettings();
   const layout = await loadSeatMapLayout(settings.activeLayoutId);
-  if (layout) return { settings, layout, source: saved ? "saved" : "builtin" };
-  return { settings, layout: currentSeatMapLayout(), source: "builtin" };
+  if (layout) return { settings, layout, source: saved ? "saved" : "builtin", ...(failed ? { readFailed: true } : {}) };
+  return { settings, layout: currentSeatMapLayout(), source: "builtin", readFailed: true };
 }
 
 export async function saveSeatMapLayout(layout: SeatMapLayoutDoc, uid: string): Promise<SeatMapLayoutDoc> {

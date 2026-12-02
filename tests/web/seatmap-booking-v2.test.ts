@@ -155,18 +155,21 @@ describe("seat-map booking page copy", () => {
   const source = read("apps/web/src/components/seatmap/SeatMapBookingV2.tsx");
   const canvas = read("apps/web/src/components/seatmap/SeatMapCanvas.tsx");
 
-  it("takes seat numbers from the layout and shows no hourly prices", () => {
+  it("takes seat numbers from the layout and shows hourly prices only for a mid-block hourly booking", () => {
     // D numbers come from layout data (map dot and seat sheet), never hard-coded copy.
     expect(source).not.toMatch(/\bD[1-7]\b/);
     expect(source).toContain("function seatCode(");
     expect(source).toContain("<SeatBadge tier={tier} item={item} size={40} />");
-    expect(source).not.toMatch(/\/hr|per hour|hourly/i);
+    // Hourly rates show only in the seat sheet, only for "By the hour" (Jonathan, Dec 2, 2026).
+    expect(source).not.toMatch(/\/hr|per hour/i);
+    expect(source).toContain('const hourlyDay = duration === "hours" ? quote?.price.days[0] : undefined;');
+    expect(source).toContain('data-testid="hourly-rate"');
     // Visitor seat labels come from the tier and place, never the admin label.
     expect(canvas).toMatch(/mode === "design"|const design = mode === "design"/);
   });
 
   it("reveals price only in the seat panel, from the server quote", () => {
-    expect(source).toContain('httpsCallable<{ resourceId: string; dates: string[]; duration: SeatMapDuration; addOnIds: string[] }, QuoteResult>(functions, "booking_seatMapQuote")');
+    expect(source).toContain('httpsCallable<{ resourceId: string; dates: string[]; duration: SeatMapDuration; range?: SeatMapRange; addOnIds: string[] }, QuoteResult>(functions, "booking_seatMapQuote")');
     expect(canvas).not.toMatch(/usd\(|\$\{.*Cents/);
     expect(source).toContain("Tap a seat to see what&apos;s included.");
     // Lines are the net Stripe lines; savings are a note, never a second deduction.

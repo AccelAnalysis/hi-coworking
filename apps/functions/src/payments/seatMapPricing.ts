@@ -11,12 +11,21 @@
  * Tier prices are the decided ladder (Jonathan, Nov 24 and Nov 30, 2026):
  * Basic $29 / $49, Window sit-stand $39 / $65, Equipped $49 / $79. They come
  * from DESK_SEAT_TIERS and are not editable in Admin. The private office and
- * conference room keep their existing room prices. Hourly rates are only the
- * desk overage and are never shown in this flow.
+ * conference room keep their existing room prices.
+ *
+ * Hourly (Jonathan, Dec 2, 2026): desks book in Morning / Afternoon / Full
+ * day blocks. The one exception is today, once a half-day block is already
+ * underway: the visitor may pick an hourly range from the next half hour to
+ * as late as the end of the business day (it may cross noon). Hourly desk
+ * time uses the existing guest hourly rate and caps (capDeskCharge): up to 4
+ * hours never costs more than the half-day price, longer never more than the
+ * day price. Hours are wall-clock, so a range across noon counts the 12–1
+ * hour, the same way the 8–5 full day is 9 hours in deskPricing.
  *
  * With no premiums and no add-ons configured (the default), every price is
  * exactly what booking_beginCheckout charges today.
  */
+import { capDeskCharge } from "./deskPricing";
 import {
   CONFERENCE_ROOM_SLOT_PRICE_CENTS,
   DESK_SEAT_TIERS,
@@ -32,12 +41,18 @@ export const CONFERENCE_RESOURCE_ID = "mode-conference";
 /** Visitor-facing name for every admin high-demand premium (sheet and Stripe receipt). */
 export const SEAT_MAP_PREMIUM_LABEL = "High-demand day";
 
-export type SeatMapDuration = "morning" | "afternoon" | "day";
+/** The three bookable blocks. */
+export type SeatMapBlockDuration = "morning" | "afternoon" | "day";
+/** "hours" is the mid-block hourly range for today only (see seatMapHourlyWindow). */
+export type SeatMapDuration = SeatMapBlockDuration | "hours";
+export type SeatMapHalfDay = "morning" | "afternoon";
 export type SeatMapBlock = "half_day" | "day";
+/** Facility-local minutes after midnight, for an hourly range. */
+export type SeatMapRange = { startMinutes: number; endMinutes: number };
 export type SeatMapTierId = "basic" | "window" | "equipped" | "private" | "conference";
 export type SeatMapSpaceKind = "desk" | "office" | "conference";
 
-export const SEAT_MAP_DURATIONS: Record<SeatMapDuration, {
+export const SEAT_MAP_DURATIONS: Record<SeatMapBlockDuration, {
   label: string;
   block: SeatMapBlock;
   startMinutes: number;
@@ -47,6 +62,129 @@ export const SEAT_MAP_DURATIONS: Record<SeatMapDuration, {
   afternoon: { label: "Afternoon", block: "half_day", startMinutes: 13 * 60, endMinutes: 17 * 60 },
   day: { label: "Full day", block: "day", startMinutes: 8 * 60, endMinutes: 17 * 60 },
 };
+
+// --- Mid-block hourly rule (Jonathan, Dec 2, 2026) -------------------------
+// Every hourly boundary lives here, so the rule changes in one place.
+
+/** End of the desk business day. Hourly ranges may end as late as this. */
+export const SEAT_MAP_BUSINESS_DAY_END_MINUTES = SEAT_MAP_DURATIONS.day.endMinutes;
+/** Hourly ranges move in the same 30-minute steps every booking uses. */
+export const SEAT_MAP_HOURLY_STEP_MINUTES = 30;
+/** Shortest hourly range (the existing desk minimum, one step). */
+export const SEAT_MAP_HOURLY_MIN_MINUTES = 30;
+
+/**
+ * Latest end for an hourly range that starts while `block` is underway.
+ * Jonathan, Dec 2 4:38 AM: up to the end of the business day, so a range may
+ * run past noon (10 AM–3 PM). To keep ranges inside the current half-day
+ * block instead, return SEAT_MAP_DURATIONS[block].endMinutes here.
+ */
+export function seatMapHourlyLatestEndMinutes(block: SeatMapHalfDay): number {
+  void block;
+  return SEAT_MAP_BUSINESS_DAY_END_MINUTES;
+}
+
+/** Facility-local date key and minutes after midnight for an instant. */
+export function facilityClock(now: number): { date: string; minutes: number } {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: SEAT_MAP_TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date(now));
+  const v = Object.fromEntries(parts.map((p) => [p.type, p.value]));
+  return { date: `${v.year}-${v.month}-${v.day}`, minutes: Number(v.hour) * 60 + Number(v.minute) };
+}
+
+/** True once a block's start time has passed on `date` (always false for other days). */
+export function seatMapBlockStarted(duration: SeatMapBlockDuration, date: string, now: number): boolean {
+  const clock = facilityClock(now);
+  if (date !== clock.date) return date < clock.date;
+  return clock.minutes > SEAT_MAP_DURATIONS[duration].startMinutes;
+}
+
+/** The half-day block under way right now (started, not yet over), if any. */
+export function underwayHalfDay(now: number): SeatMapHalfDay | null {
+  const { minutes } = facilityClock(now);
+  for (const block of ["morning", "afternoon"] as const) {
+    const spec = SEAT_MAP_DURATIONS[block];
+    if (minutes > spec.startMinutes && minutes < spec.endMinutes) return block;
+  }
+  return null;
+}
+
+export type SeatMapHourlyWindow = {
+  date: string;
+  block: SeatMapHalfDay;
+  /** The next half hour from now. */
+  earliestStartMinutes: number;
+  latestEndMinutes: number;
+  startOptions: number[];
+};
+
+/**
+ * The hourly option for today, or null when it isn't offered: only while a
+ * half-day block is already under way, and only with room for one step.
+ */
+export function seatMapHourlyWindow(now: number): SeatMapHourlyWindow | null {
+  const block = underwayHalfDay(now);
+  if (!block) return null;
+  const { date, minutes } = facilityClock(now);
+  const step = SEAT_MAP_HOURLY_STEP_MINUTES;
+  const earliestStartMinutes = Math.ceil(minutes / step) * step;
+  const latestEndMinutes = seatMapHourlyLatestEndMinutes(block);
+  const startOptions: number[] = [];
+  for (let m = earliestStartMinutes; m + SEAT_MAP_HOURLY_MIN_MINUTES <= latestEndMinutes; m += step) startOptions.push(m);
+  if (!startOptions.length) return null;
+  return { date, block, earliestStartMinutes, latestEndMinutes, startOptions };
+}
+
+/** End times for an hourly range that starts at `startMinutes`. */
+export function seatMapHourlyEndOptions(window: SeatMapHourlyWindow, startMinutes: number): number[] {
+  const out: number[] = [];
+  for (let m = startMinutes + SEAT_MAP_HOURLY_MIN_MINUTES; m <= window.latestEndMinutes; m += SEAT_MAP_HOURLY_STEP_MINUTES) out.push(m);
+  return out;
+}
+
+/**
+ * Server check for an hourly request. Lenient about the exact minute (the
+ * visitor may take a few minutes to check out): the day must be today, the
+ * day's first block must have started, and the range must sit on 30-minute
+ * steps inside the business day. Start-in-the-past is checked by
+ * validateWindow. Returns an error message, or null when it is fine.
+ */
+export function seatMapHourlyViolation(dates: readonly string[], range: SeatMapRange | null | undefined, now: number): string | null {
+  if (!range || !Number.isInteger(range.startMinutes) || !Number.isInteger(range.endMinutes)) return "Choose a start and end time.";
+  const clock = facilityClock(now);
+  if (dates.length !== 1 || dates[0] !== clock.date) return "Hourly times are for today only. Other days book by morning, afternoon, or full day.";
+  if (clock.minutes <= SEAT_MAP_DURATIONS.morning.startMinutes) return "Today books by morning, afternoon, or full day until the morning starts.";
+  const step = SEAT_MAP_HOURLY_STEP_MINUTES;
+  if (range.startMinutes % step || range.endMinutes % step) return "Choose times on the hour or half hour.";
+  if (range.endMinutes - range.startMinutes < SEAT_MAP_HOURLY_MIN_MINUTES) return "Choose an end time after the start time.";
+  if (range.startMinutes < SEAT_MAP_DURATIONS.morning.startMinutes || range.endMinutes > SEAT_MAP_BUSINESS_DAY_END_MINUTES) {
+    return "Desks book between 8 AM and 5 PM.";
+  }
+  return null;
+}
+
+/** "10:30 AM" / "3 PM" for minutes after midnight. */
+export function clockLabel(minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  const hour12 = h % 12 === 0 ? 12 : h % 12;
+  return `${hour12}${m ? `:${String(m).padStart(2, "0")}` : ""} ${h < 12 ? "AM" : "PM"}`;
+}
+
+export function rangeLabel(range: SeatMapRange): string {
+  return `${clockLabel(range.startMinutes)}–${clockLabel(range.endMinutes)}`;
+}
+
+export function rangeHours(range: SeatMapRange): number {
+  return (range.endMinutes - range.startMinutes) / 60;
+}
 
 /** Tier price for each duration, in cents. `null` means not bookable for that duration. */
 export const SEAT_MAP_TIER_PRICES: Record<SeatMapTierId, { half_day: number | null; day: number | null }> = {
@@ -112,6 +250,11 @@ export type SeatMapDayPrice = {
   date: string;
   duration: SeatMapDuration;
   tierId: SeatMapTierId;
+  /** Hourly bookings only: the range, hours, guest hourly rate and any cap. */
+  range?: SeatMapRange;
+  hours?: number;
+  hourlyRateCents?: number;
+  capApplied?: "half_day" | "day" | null;
   tierCents: number;
   premiumCents: number;
   addOnCents: number;
@@ -124,6 +267,7 @@ export type SeatMapPrice = {
   resourceId: string;
   tierId: SeatMapTierId;
   duration: SeatMapDuration;
+  range?: SeatMapRange;
   addOnIds: string[];
   days: SeatMapDayPrice[];
   totalCents: number;
@@ -144,6 +288,10 @@ export function isSeatMapTierId(value: unknown): value is SeatMapTierId {
 }
 
 export function isSeatMapDuration(value: unknown): value is SeatMapDuration {
+  return value === "morning" || value === "afternoon" || value === "day" || value === "hours";
+}
+
+export function isSeatMapBlockDuration(value: unknown): value is SeatMapBlockDuration {
   return value === "morning" || value === "afternoon" || value === "day";
 }
 
@@ -266,23 +414,47 @@ export function premiumCents(premium: SeatMapDemandPremium, tierCents: number): 
   return premium.amountCents || 0;
 }
 
-export function blockFor(duration: SeatMapDuration): SeatMapBlock {
+export function blockFor(duration: SeatMapBlockDuration): SeatMapBlock {
   return SEAT_MAP_DURATIONS[duration].block;
 }
 
-export function tierPriceFor(tierId: SeatMapTierId, duration: SeatMapDuration): number | null {
+export function tierPriceFor(tierId: SeatMapTierId, duration: SeatMapBlockDuration): number | null {
   return SEAT_MAP_TIER_PRICES[tierId][blockFor(duration)];
 }
 
+/**
+ * Guest price of an hourly desk range: the tier's hourly rate, capped the
+ * same way every desk booking is (capDeskCharge). Desks only.
+ */
+export function hourlyDeskPrice(tierId: SeatMapTierId, range: SeatMapRange): {
+  hours: number;
+  hourlyRateCents: number;
+  cents: number;
+  capApplied: "half_day" | "day" | null;
+} | null {
+  if (tierId !== "basic" && tierId !== "window" && tierId !== "equipped") return null;
+  const tier = DESK_SEAT_TIERS[tierId];
+  const hours = rangeHours(range);
+  const charge = capDeskCharge(hours, tier.guestHourlyCents, tier);
+  return { hours, hourlyRateCents: tier.guestHourlyCents, cents: charge.subtotalCents, capApplied: charge.capApplied };
+}
+
 /** Lowest tier price shown before a seat is chosen ("starting at"). */
-export function lowestDeskPriceCents(duration: SeatMapDuration): number {
+export function lowestDeskPriceCents(duration: SeatMapBlockDuration): number {
   return Math.min(
     ...(["basic", "window", "equipped"] as const).map((tier) => tierPriceFor(tier, duration) ?? Infinity),
   );
 }
 
-function durationLabel(duration: SeatMapDuration) {
+function durationLabel(duration: SeatMapDuration, range?: SeatMapRange) {
+  if (duration === "hours") return range ? rangeLabel(range) : "By the hour";
   return duration === "day" ? "Full day" : "Half day";
+}
+
+/** Visitor label for a duration: "Morning", "Full day", or "10:30 AM–3 PM". */
+export function seatMapDurationName(duration: SeatMapDuration, range?: SeatMapRange): string {
+  if (duration === "hours") return range ? rangeLabel(range) : "By the hour";
+  return SEAT_MAP_DURATIONS[duration].label;
 }
 
 /**
@@ -294,13 +466,26 @@ export function priceSeatMapBooking(input: {
   duration: SeatMapDuration;
   dates: readonly string[];
   addOnIds?: readonly string[];
+  /** Required when duration is "hours". */
+  range?: SeatMapRange;
   config: SeatMapPricingConfig;
 }): SeatMapPrice {
   const { resourceId, duration, config } = input;
   if (!isSeatMapDuration(duration)) throw new SeatMapPricingError("Choose morning, afternoon, or full day.");
   const tierId = tierForResource(resourceId, config);
   if (!tierId) throw new SeatMapPricingError("That space is not bookable.");
-  const tierCents = tierPriceFor(tierId, duration);
+  let tierCents: number | null;
+  let hourly: ReturnType<typeof hourlyDeskPrice> = null;
+  const range = duration === "hours" ? input.range : undefined;
+  if (duration === "hours") {
+    if (!range || !(range.endMinutes > range.startMinutes)) throw new SeatMapPricingError("Choose a start and end time.");
+    hourly = hourlyDeskPrice(tierId, range);
+    if (!hourly) throw new SeatMapPricingError("Hourly times are for desks. Choose morning or afternoon.");
+    if (input.dates.length > 1) throw new SeatMapPricingError("Hourly times are for today only.");
+    tierCents = hourly.cents;
+  } else {
+    tierCents = tierPriceFor(tierId, duration);
+  }
   if (tierCents == null) throw new SeatMapPricingError("The conference room books in morning or afternoon slots.");
 
   const dates = Array.from(new Set(input.dates));
@@ -318,12 +503,13 @@ export function priceSeatMapBooking(input: {
     return found;
   });
 
-  const block = blockFor(duration);
+  // Add-ons follow the same caps as the desk: up to 4 hours is a half day.
+  const block: SeatMapBlock = hourly ? (hourly.hours <= 4 ? "half_day" : "day") : blockFor(duration as SeatMapBlockDuration);
   const days: SeatMapDayPrice[] = dates.map((date) => {
     const lines: SeatMapLine[] = [{
       kind: "tier",
       id: tierId,
-      label: `${SEAT_MAP_TIER_NAMES[tierId]} · ${durationLabel(duration)}`,
+      label: `${SEAT_MAP_TIER_NAMES[tierId]} · ${durationLabel(duration, range)}`,
       cents: tierCents,
     }];
     let premiumTotal = 0;
@@ -343,6 +529,7 @@ export function priceSeatMapBooking(input: {
       date,
       duration,
       tierId,
+      ...(hourly && range ? { range: { ...range }, hours: hourly.hours, hourlyRateCents: hourly.hourlyRateCents, capApplied: hourly.capApplied } : {}),
       tierCents,
       premiumCents: premiumTotal,
       addOnCents: addOnTotal,
@@ -356,6 +543,7 @@ export function priceSeatMapBooking(input: {
     resourceId,
     tierId,
     duration,
+    ...(range ? { range: { ...range } } : {}),
     addOnIds,
     days,
     totalCents: days.reduce((sum, day) => sum + day.totalCents, 0),
@@ -405,7 +593,11 @@ export function facilityTimestamp(date: string, minutes: number): number {
   return guess;
 }
 
-export function windowFor(date: string, duration: SeatMapDuration): { start: number; end: number } {
+export function windowFor(date: string, duration: SeatMapDuration, range?: SeatMapRange): { start: number; end: number } {
+  if (duration === "hours") {
+    if (!range) throw new SeatMapPricingError("Choose a start and end time.");
+    return { start: facilityTimestamp(date, range.startMinutes), end: facilityTimestamp(date, range.endMinutes) };
+  }
   const spec = SEAT_MAP_DURATIONS[duration];
   return { start: facilityTimestamp(date, spec.startMinutes), end: facilityTimestamp(date, spec.endMinutes) };
 }
@@ -453,7 +645,7 @@ export function seatMapReceiptLines(price: SeatMapPrice, chargedDayCents?: reado
       const cents = line.cents - applied;
       if (cents <= 0) continue;
       const label = line.kind === "tier"
-        ? `${SEAT_MAP_TIER_NAMES[day.tierId]} · ${durationLabel(day.duration)} · ${when}`
+        ? `${SEAT_MAP_TIER_NAMES[day.tierId]} · ${durationLabel(day.duration, day.range)} · ${when}`
         : `${line.label} · ${when}`;
       out.push({
         label,
