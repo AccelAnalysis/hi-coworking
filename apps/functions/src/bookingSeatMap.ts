@@ -40,7 +40,6 @@ import { assertWindowWithinOperatingCalendar } from "./bookingOperatingCalendar"
 import { assertResourceOffered, isResourceOffered, loadResourceOfferingMap } from "./resourceOffering";
 import { createHoldAtomically, finalizeHeldBooking, type GuestDetails } from "./bookingFlexTransaction";
 import {
-  SEAT_MAP_DURATIONS,
   SEAT_MAP_MAX_DAYS,
   SEAT_MAP_TIER_NAMES,
   SeatMapPricingError,
@@ -49,6 +48,8 @@ import {
   normalizeSeatMapPricingConfig,
   priceSeatMapBooking,
   pricingResourceFor,
+  seatMapDurationName,
+  seatMapHourlyViolation,
   seatMapSurchargesForDay,
   seatMapReceiptLines,
   sumReceiptLines,
@@ -56,6 +57,7 @@ import {
   type SeatMapDuration,
   type SeatMapPrice,
   type SeatMapPricingConfig,
+  type SeatMapRange,
 } from "./payments/seatMapPricing";
 
 const stripeSecretKey = defineSecret("STRIPE_SECRET_KEY");
@@ -90,13 +92,25 @@ type SeatMapRequest = {
   resourceId?: string;
   dates?: unknown;
   duration?: unknown;
+  /** duration "hours" only: facility-local minutes after midnight. */
+  range?: unknown;
   addOnIds?: unknown;
 };
+
+function parseRange(value: unknown): SeatMapRange | null {
+  if (!value || typeof value !== "object") return null;
+  const r = value as Record<string, unknown>;
+  const startMinutes = Number(r.startMinutes);
+  const endMinutes = Number(r.endMinutes);
+  if (!Number.isInteger(startMinutes) || !Number.isInteger(endMinutes)) return null;
+  return { startMinutes, endMinutes };
+}
 
 type ParsedRequest = {
   resourceId: string;
   dates: string[];
   duration: SeatMapDuration;
+  range?: SeatMapRange;
   addOnIds: string[];
   windows: Array<{ date: string; start: number; end: number }>;
 };
@@ -112,15 +126,23 @@ async function parseRequest(data: SeatMapRequest, uid?: string): Promise<ParsedR
   const addOnIds = Array.isArray(data.addOnIds)
     ? Array.from(new Set(data.addOnIds.filter((id): id is string => typeof id === "string"))).slice(0, 10)
     : [];
+  let range: SeatMapRange | undefined;
+  if (data.duration === "hours") {
+    // Mid-block hourly (today only, once a half-day block is under way).
+    const parsedRange = parseRange(data.range);
+    const violation = seatMapHourlyViolation(dates, parsedRange, Date.now());
+    if (violation || !parsedRange) throw new HttpsError("invalid-argument", violation || "Choose a start and end time.");
+    range = parsedRange;
+  }
   const windows = [] as ParsedRequest["windows"];
   for (const date of dates) {
-    const { start, end } = windowFor(date, data.duration);
+    const { start, end } = windowFor(date, data.duration, range);
     validateWindow(start, end);
     await enforceBookingHorizon(start, uid);
     await assertWindowWithinOperatingCalendar(start, end);
     windows.push({ date, start, end });
   }
-  return { resourceId, dates, duration: data.duration, addOnIds, windows };
+  return { resourceId, dates, duration: data.duration, ...(range ? { range } : {}), addOnIds, windows };
 }
 
 function priceOrThrow(parsed: ParsedRequest, config: SeatMapPricingConfig): SeatMapPrice {
@@ -130,6 +152,7 @@ function priceOrThrow(parsed: ParsedRequest, config: SeatMapPricingConfig): Seat
       duration: parsed.duration,
       dates: parsed.dates,
       addOnIds: parsed.addOnIds,
+      range: parsed.range,
       config,
     });
   } catch (error) {
@@ -139,7 +162,7 @@ function priceOrThrow(parsed: ParsedRequest, config: SeatMapPricingConfig): Seat
 }
 
 function stripeLabel(price: SeatMapPrice) {
-  const duration = SEAT_MAP_DURATIONS[price.duration].label;
+  const duration = seatMapDurationName(price.duration, price.range);
   const days = price.days.length === 1 ? "" : ` × ${price.days.length} days`;
   const seat = price.tierId === "private" || price.tierId === "conference"
     ? SEAT_MAP_TIER_NAMES[price.tierId]
@@ -159,6 +182,8 @@ export const booking_seatMapAvailability = onCall({ invoker: "public" }, async (
   const resources = Object.keys(RESOURCE_CONFIG)
     .filter((resourceId) => isResourceOffered(resourceId, offered))
     .filter((resourceId) => parsed.duration !== "day" || RESOURCE_CONFIG[resourceId].type !== "MODE")
+    // Hourly ranges are for desks only (not the conference room or the office).
+    .filter((resourceId) => parsed.duration !== "hours" || RESOURCE_CONFIG[resourceId].type === "SEAT")
     .map((resourceId) => {
       const freeDays = parsed.windows
         .filter((w, index) => !resourceConflicts(resourceId, w.start, w.end, busyByDay[index]))
@@ -169,7 +194,7 @@ export const booking_seatMapAvailability = onCall({ invoker: "public" }, async (
         freeDays,
       };
     });
-  return { dates: parsed.dates, duration: parsed.duration, resources };
+  return { dates: parsed.dates, duration: parsed.duration, ...(parsed.range ? { range: parsed.range } : {}), resources };
 });
 
 async function singleChoiceFor(resourceId: string, start: number, end: number) {
@@ -296,6 +321,7 @@ export const booking_seatMapBeginCheckout = onCall(
             dayCount: price.days.length,
             date: day.date,
             duration: price.duration,
+            ...(price.range ? { range: price.range } : {}),
             tierId: price.tierId,
             addOnIds: price.addOnIds,
             lines: day.lines.map((line) => ({ ...line })),

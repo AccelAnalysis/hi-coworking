@@ -6,10 +6,10 @@ import { httpsCallable } from "firebase/functions";
 import { Check, ChevronDown, List, Map as MapIcon, X } from "lucide-react";
 import {
   CURRENT_SEAT_MAP_LAYOUT_ID,
+  REARRANGED_SEAT_MAP_LAYOUT_ID,
   SEAT_LOCATION_HINTS,
   bookableSeatMapElements,
   builtinSeatMapLayout,
-  currentSeatMapLayout,
   defaultSeatMapSettings,
   type SeatMapElement,
   type SeatMapLayoutDoc,
@@ -20,17 +20,23 @@ import { AppShell } from "@/components/AppShell";
 import { functions } from "@/lib/firebase";
 import { useAuth } from "@/lib/authContext";
 import { loadActiveSeatMap, loadSeatMapLayout } from "@/lib/seatMapDesignStore";
+import { resolveSeatMapDuration, resolveSeatMapRange, seatMapTimeChoices, todayStillBookable } from "@/lib/seatMapTime";
 import { HIG_LABEL, HIG_LINK, HIG_PRIMARY } from "@/components/forms/HigControls";
 import { SeatMapCanvas, type SeatState } from "./SeatMapCanvas";
 import { AMENITY_ICON_COMPONENTS, TierSwatch } from "./SeatMapSymbols";
 import {
   SEAT_MAP_MAX_DAYS,
+  clockLabel,
+  facilityClock,
   normalizeSeatMapPricingConfig,
   priceSeatMapBooking,
+  seatMapDurationName,
+  seatMapHourlyEndOptions,
   seatMapReceiptLines,
   sumReceiptLines,
   type SeatMapDuration,
   type SeatMapPrice,
+  type SeatMapRange,
   type SeatMapReceiptLine,
 } from "../../../../functions/src/payments/seatMapPricing";
 import { INDEPENDENT_LABEL } from "../../../../functions/src/providers/businessProfile";
@@ -56,7 +62,15 @@ export const SEATMAP_HOLDS_STORAGE_KEY = "hi-coworking-seatmap-holds";
  *     phones and screen readers
  *   - the map sits inside an error boundary with a reload action
  * Left out on purpose: prices on the map (prices come after a seat is
- * tapped), desk numbers, and per-time rates.
+ * tapped) and desk numbers.
+ *
+ * Time (Jonathan, Dec 2, 2026): Morning / Afternoon / Full day only, with
+ * no free-form desk hours, except today once a half-day block is under
+ * way: then "By the hour" lets the visitor pick a range up to 5 PM, priced at
+ * the hourly rate with the usual caps (lib/seatMapTime, seatMapPricing).
+ *
+ * The floor plan waits for the active layout (siteSettings/seatMap); the
+ * built-in drawing is never painted first. If the read fails, a retry shows.
  */
 
 type Availability = { resourceId: string; available: boolean; freeDays: string[] };
@@ -74,15 +88,9 @@ type BeginResult =
   | { kind: "checkout"; holdIds: string[]; holdSecret: string; expiresAt: number; checkoutUrl: string; totalCents: number }
   | { kind: "confirmed"; bookingIds: string[]; totalCents: number };
 
-const availabilityFn = httpsCallable<{ dates: string[]; duration: SeatMapDuration }, AvailabilityResult>(functions, "booking_seatMapAvailability");
-const quoteFn = httpsCallable<{ resourceId: string; dates: string[]; duration: SeatMapDuration; addOnIds: string[] }, QuoteResult>(functions, "booking_seatMapQuote");
+const availabilityFn = httpsCallable<{ dates: string[]; duration: SeatMapDuration; range?: SeatMapRange }, AvailabilityResult>(functions, "booking_seatMapAvailability");
+const quoteFn = httpsCallable<{ resourceId: string; dates: string[]; duration: SeatMapDuration; range?: SeatMapRange; addOnIds: string[] }, QuoteResult>(functions, "booking_seatMapQuote");
 const beginFn = httpsCallable<Record<string, unknown>, BeginResult>(functions, "booking_seatMapBeginCheckout");
-
-const DURATIONS: Array<{ value: SeatMapDuration; label: string; hint: string }> = [
-  { value: "morning", label: "Morning", hint: "8–12" },
-  { value: "afternoon", label: "Afternoon", hint: "1–5" },
-  { value: "day", label: "Full day", hint: "8–5" },
-];
 
 function usd(cents: number) {
   return (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: cents % 100 ? 2 : 0 });
@@ -93,15 +101,16 @@ function dateKey(d: Date) {
   return parts;
 }
 
-/** Next open weekdays (Mon–Fri), facility time. */
-function upcomingDays(count: number): Array<{ key: string; weekday: string; day: string; month: string }> {
+/** Next open weekdays (Mon–Fri), facility time. Today drops off once nothing is left to book. */
+function upcomingDays(count: number, now = Date.now()): Array<{ key: string; weekday: string; day: string; month: string }> {
   const out: Array<{ key: string; weekday: string; day: string; month: string }> = [];
-  const today = dateKey(new Date());
+  const today = dateKey(new Date(now));
   const [y, m, d] = today.split("-").map(Number);
   for (let offset = 0; out.length < count && offset < 30; offset += 1) {
     const date = new Date(Date.UTC(y, m - 1, d + offset, 12));
     const dow = date.getUTCDay();
     if (dow === 0 || dow === 6) continue;
+    if (offset === 0 && !todayStillBookable(now)) continue;
     out.push({
       key: date.toISOString().slice(0, 10),
       weekday: date.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" }),
@@ -183,18 +192,64 @@ class MapBoundary extends Component<{ children: ReactNode }, { failed: boolean }
   }
 }
 
+/**
+ * PR preview builds use a demo Firebase project with no data, so the read
+ * always fails there. They show the built-in copy of the live active layout
+ * (Rearranged, Nov 30) instead of a retry, so reviews still see the real plan.
+ * The live site never uses this: a failed read there shows a retry.
+ */
+const DEMO_PROJECT = (process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "").startsWith("demo-");
+const PREVIEW_FALLBACK_LAYOUT_ID = REARRANGED_SEAT_MAP_LAYOUT_ID;
+
+/** Neutral frame while the active layout loads: no walls, desks or labels from any drawing. */
+function FloorPlanPlaceholder({ failed, onRetry }: { failed: boolean; onRetry: () => void }) {
+  return (
+    <div className="p-3" data-testid={failed ? "floor-plan-failed" : "floor-plan-loading"}>
+      <div
+        className="flex aspect-[900/400] w-full flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-slate-200 bg-[#F5F6F8] px-6 text-center"
+        role={failed ? "alert" : "status"}
+        aria-live="polite"
+        aria-busy={!failed}
+      >
+        {failed ? (
+          <>
+            <p className="text-[15px] font-medium text-slate-700">The floor plan didn&apos;t load. Check your connection and try again.</p>
+            <button type="button" className={HIG_LINK} onClick={onRetry} data-testid="floor-plan-retry">Try again</button>
+          </>
+        ) : (
+          <>
+            <span className="h-6 w-6 rounded-full border-2 border-slate-300 border-t-[#101D4B] motion-safe:animate-spin" aria-hidden="true" />
+            <p className="text-[15px] text-slate-600">Loading the floor plan…</p>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function SeatMapBookingV2() {
   const { user } = useAuth();
   const [settings, setSettings] = useState<SeatMapSettingsDoc>(() => defaultSeatMapSettings());
-  const [layout, setLayout] = useState<SeatMapLayoutDoc>(() => currentSeatMapLayout());
-  const days = useMemo(() => upcomingDays(10), []);
+  // null until the active layout loads: the first paint never uses a built-in drawing.
+  const [layout, setLayout] = useState<SeatMapLayoutDoc | null>(null);
+  const [layoutFailed, setLayoutFailed] = useState(false);
+  const [layoutAttempt, setLayoutAttempt] = useState(0);
+  // Facility clock, refreshed each half minute so "By the hour" stays current.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
+  const todayKey = facilityClock(now).date;
+  const days = useMemo(() => upcomingDays(10, now), [now]);
   // Start on the first day a full day can still be booked (after 8 AM, today is too late).
   const [dates, setDates] = useState<string[]>(() => {
     const hour = Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }).format(new Date()));
     const first = days.find((day) => day.key !== dateKey(new Date()) || hour < 8);
     return first ? [first.key] : [];
   });
-  const [duration, setDuration] = useState<SeatMapDuration>("day");
+  const [pickedDuration, setDuration] = useState<SeatMapDuration>("day");
+  const [pickedRange, setRange] = useState<SeatMapRange | null>(null);
   const [availability, setAvailability] = useState<Record<string, Availability> | null>(null);
   const [preview, setPreview] = useState(false);
   const [mapError, setMapError] = useState("");
@@ -211,11 +266,23 @@ export default function SeatMapBookingV2() {
   /** ?layout=<id> shows a saved, non-active layout for review. Prices are local and checkout is off. */
   const [layoutPreview, setLayoutPreview] = useState<string | null>(null);
 
+  // Time choices follow the days and the clock (blocks that started today
+  // can't be picked; "By the hour" appears mid-block). Derived, not stored.
+  const time = useMemo(() => seatMapTimeChoices(dates, now), [dates, now]);
+  const duration = resolveSeatMapDuration(pickedDuration, time.choices);
+  const resolvedRange = duration === "hours" ? resolveSeatMapRange(pickedRange, time.hourly) : null;
+  const hourStart = resolvedRange?.startMinutes;
+  const hourEnd = resolvedRange?.endMinutes;
+  const range = useMemo(
+    () => (hourStart != null && hourEnd != null ? { startMinutes: hourStart, endMinutes: hourEnd } : null),
+    [hourStart, hourEnd],
+  );
+
   useEffect(() => {
     let cancelled = false;
     const requested = new URLSearchParams(window.location.search).get("layout");
-    // A built-in layout shows at once, even where Firestore is slow or
-    // unreachable (PR previews); a saved copy replaces it when it loads.
+    // Staff review of a saved, non-active layout: its built-in copy may show
+    // at once. Visitors (no ?layout) always wait for the active layout.
     const builtin = requested ? builtinSeatMapLayout(requested) : null;
     if (builtin && builtin.id !== CURRENT_SEAT_MAP_LAYOUT_ID) {
       setLayout(builtin);
@@ -224,6 +291,19 @@ export default function SeatMapBookingV2() {
     void loadActiveSeatMap().then(async (state) => {
       if (cancelled) return;
       setSettings(state.settings);
+      if (state.readFailed && !(builtin && builtin.id !== CURRENT_SEAT_MAP_LAYOUT_ID)) {
+        const fallback = DEMO_PROJECT ? builtinSeatMapLayout(PREVIEW_FALLBACK_LAYOUT_ID) : null;
+        if (fallback) {
+          setLayoutFailed(false);
+          setLayoutPreview(null);
+          setLayout(fallback);
+          return;
+        }
+        // Never fall back to an old drawing: offer a retry.
+        setLayoutFailed(true);
+        return;
+      }
+      setLayoutFailed(false);
       if (requested && requested !== state.layout.id) {
         const other = await loadSeatMapLayout(requested);
         if (cancelled) return;
@@ -237,7 +317,12 @@ export default function SeatMapBookingV2() {
       setLayout(state.layout);
     });
     return () => { cancelled = true; };
-  }, []);
+  }, [layoutAttempt]);
+
+  function retryLayout() {
+    setLayoutFailed(false);
+    setLayoutAttempt((n) => n + 1);
+  }
 
   // Availability for the chosen days. In a PR preview (no backend) every seat shows open.
   useEffect(() => {
@@ -245,9 +330,10 @@ export default function SeatMapBookingV2() {
       setAvailability(null);
       return;
     }
+    if (duration === "hours" && !range) return;
     let cancelled = false;
     setMapError("");
-    availabilityFn({ dates, duration })
+    availabilityFn({ dates, duration, ...(duration === "hours" && range ? { range } : {}) })
       .then((result) => {
         if (cancelled) return;
         setPreview(false);
@@ -265,13 +351,15 @@ export default function SeatMapBookingV2() {
         }
       });
     return () => { cancelled = true; };
-  }, [dates, duration]);
+  }, [dates, duration, range]);
 
   const stateFor = useCallback((item: SeatMapElement): SeatState => {
     if (item.staffOnly) return "staff";
     if (selected?.id === item.id) return "selected";
     if (!item.resourceId) return "hidden";
     if (item.resourceId === "mode-conference" && duration === "day") return "unavailable";
+    // By the hour is for desks only.
+    if (duration === "hours" && item.kind !== "seat") return "unavailable";
     if (preview) return "available";
     if (!availability) return "unavailable";
     return availability[item.resourceId]?.available ? "available" : "unavailable";
@@ -289,7 +377,7 @@ export default function SeatMapBookingV2() {
   const pricingConfig = useMemo(() => normalizeSeatMapPricingConfig({
     addOns: settings.addOns,
     demandPremiums: settings.demandPremiums,
-    seats: layout.elements.filter((item) => item.resourceId).map((item) => ({ resourceId: item.resourceId, tierId: item.tierId })),
+    seats: (layout?.elements || []).filter((item) => item.resourceId).map((item) => ({ resourceId: item.resourceId, tierId: item.tierId })),
   }), [layout, settings]);
 
   // Server quote once a seat is tapped. Preview builds show the same math locally.
@@ -298,10 +386,11 @@ export default function SeatMapBookingV2() {
       setQuote(null);
       return;
     }
+    if (duration === "hours" && !range) return;
     let cancelled = false;
     setQuoting(true);
     setQuoteError("");
-    const request = { resourceId: selected.resourceId, dates, duration, addOnIds };
+    const request = { resourceId: selected.resourceId, dates, duration, addOnIds, ...(duration === "hours" && range ? { range } : {}) };
     const local = (): QuoteResult => {
       const price = priceSeatMapBooking({ ...request, config: pricingConfig });
       const lines = seatMapReceiptLines(price);
@@ -317,7 +406,7 @@ export default function SeatMapBookingV2() {
       })
       .finally(() => { if (!cancelled) setQuoting(false); });
     return () => { cancelled = true; };
-  }, [selected, dates, duration, addOnIds, preview, layoutPreview, pricingConfig]);
+  }, [selected, dates, duration, range, addOnIds, preview, layoutPreview, pricingConfig]);
 
   function toggleDay(key: string) {
     setStep("seat");
@@ -365,15 +454,16 @@ export default function SeatMapBookingV2() {
   }
 
   const busyDays = useMemo(() => highDemandDays(settings, days.map((day) => day.key)), [settings, days]);
-  const listSeats = useMemo(() => bookableSeatMapElements(layout).filter((item) => !item.staffOnly), [layout]);
+  const listSeats = useMemo(() => (layout ? bookableSeatMapElements(layout).filter((item) => !item.staffOnly) : []), [layout]);
   const seatLabel = (item: SeatMapElement, state: SeatState) => {
     const tier = tierOf(settings, item);
     const status = state === "unavailable" ? "taken" : state === "selected" ? "selected" : "open";
     return [seatTitle(tier, item), seatHint(item), status].filter(Boolean).join(", ");
   };
 
-  const tiersOnMap = settings.tiers.filter((tier) =>
-    layout.elements.some((item) => item.tierId === tier.id && item.resourceId && !item.staffOnly));
+  const tiersOnMap = layout
+    ? settings.tiers.filter((tier) => layout.elements.some((item) => item.tierId === tier.id && item.resourceId && !item.staffOnly))
+    : [];
 
   const panel = selected ? (
     <SeatPanel
@@ -382,6 +472,8 @@ export default function SeatMapBookingV2() {
       settings={settings}
       dates={dates}
       duration={duration}
+      range={range}
+      today={todayKey}
       addOns={activeAddOns}
       addOnIds={addOnIds}
       onAddOns={setAddOnIds}
@@ -475,8 +567,13 @@ export default function SeatMapBookingV2() {
                 <span aria-hidden="true" className="h-2 w-2 rounded-full bg-amber-500" />High-demand day. The seat price shows it.
               </p>
             ) : null}
-            <div role="radiogroup" aria-label="Time" className="mt-4 grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1">
-              {DURATIONS.map((option) => {
+            <div
+              role="radiogroup"
+              aria-label="Time"
+              className={`mt-4 grid gap-1 rounded-xl bg-slate-100 p-1 ${time.hourly ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"}`}
+              data-testid="time-choices"
+            >
+              {time.choices.map((option) => {
                 const on = duration === option.value;
                 return (
                   <button
@@ -484,17 +581,56 @@ export default function SeatMapBookingV2() {
                     type="button"
                     role="radio"
                     aria-checked={on}
+                    aria-disabled={option.disabled || undefined}
+                    disabled={option.disabled}
                     onClick={() => { setDuration(option.value); setStep("seat"); }}
+                    data-testid={`time-${option.value}`}
                     className={`flex min-h-11 flex-col items-center justify-center rounded-lg px-2 text-[15px] transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#101D4B] ${
-                      on ? "bg-white font-semibold text-[#101D4B] shadow-sm" : "text-slate-600 hover:text-slate-900"
+                      on ? "bg-white font-semibold text-[#101D4B] shadow-sm" : option.disabled ? "cursor-not-allowed text-slate-400" : "text-slate-600 hover:text-slate-900"
                     }`}
                   >
                     <span>{option.label}</span>
-                    <span className={`text-xs ${on ? "text-slate-500" : "text-slate-500"}`}>{option.hint}</span>
+                    <span className={`text-xs ${option.disabled ? "text-slate-400" : "text-slate-500"}`}>{option.hint}</span>
                   </button>
                 );
               })}
             </div>
+            {duration === "hours" && time.hourly && range ? (
+              <div className="mt-3" data-testid="hourly-range">
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="block">
+                    <span className={HIG_LABEL}>Start</span>
+                    <select
+                      className="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-[15px] text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#101D4B]"
+                      value={range.startMinutes}
+                      onChange={(event) => { setRange({ startMinutes: Number(event.target.value), endMinutes: range.endMinutes }); setStep("seat"); }}
+                      data-testid="hourly-start"
+                    >
+                      {time.hourly.startOptions.map((minutes) => <option key={minutes} value={minutes}>{clockLabel(minutes)}</option>)}
+                    </select>
+                  </label>
+                  <label className="block">
+                    <span className={HIG_LABEL}>End</span>
+                    <select
+                      className="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-[15px] text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#101D4B]"
+                      value={range.endMinutes}
+                      onChange={(event) => { setRange({ startMinutes: range.startMinutes, endMinutes: Number(event.target.value) }); setStep("seat"); }}
+                      data-testid="hourly-end"
+                    >
+                      {seatMapHourlyEndOptions(time.hourly, range.startMinutes).map((minutes) => <option key={minutes} value={minutes}>{clockLabel(minutes)}</option>)}
+                    </select>
+                  </label>
+                </div>
+                <p className="mt-2 text-[13px] text-slate-600">
+                  Today&apos;s {time.hourly.block} has started, so you can book by the hour. You never pay more than a half day for up to 4 hours, or a full day for longer. Tap a seat to see its hourly rate.
+                </p>
+              </div>
+            ) : null}
+            {time.todayStartedInMultiDay ? (
+              <p className="mt-2 text-[13px] text-slate-600" data-testid="today-started-note">
+                Part of today has already started. To book today by the hour, choose today on its own.
+              </p>
+            ) : null}
           </section>
 
           <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
@@ -520,10 +656,12 @@ export default function SeatMapBookingV2() {
                   ))}
                 </div>
               </div>
-              {view === "map" ? (
+              {!layout ? (
+                <FloorPlanPlaceholder failed={layoutFailed} onRetry={retryLayout} />
+              ) : view === "map" ? (
                 <>
                   <MapBoundary>
-                    <div className="overflow-x-auto">
+                    <div className="overflow-x-auto" data-testid="floor-plan" data-layout-id={layout.id}>
                       <div className="min-w-[820px] p-3 lg:min-w-0">
                         <SeatMapCanvas
                           layout={layout}
@@ -624,6 +762,8 @@ function SeatPanel({
   settings,
   dates,
   duration,
+  range,
+  today,
   addOns,
   addOnIds,
   onAddOns,
@@ -640,6 +780,8 @@ function SeatPanel({
   settings: SeatMapSettingsDoc;
   dates: string[];
   duration: SeatMapDuration;
+  range: SeatMapRange | null;
+  today: string;
   addOns: SeatMapSettingsDoc["addOns"];
   addOnIds: string[];
   onAddOns: (ids: string[]) => void;
@@ -688,6 +830,7 @@ function SeatPanel({
         resourceId: item.resourceId,
         dates,
         duration,
+        ...(duration === "hours" && range ? { range } : {}),
         addOnIds,
         successUrl: `${origin}/book/complete`,
         cancelUrl: `${origin}/book?checkout=cancelled`,
@@ -716,8 +859,11 @@ function SeatPanel({
   }
 
   const primaryLabel = total === null ? "Continue" : total === 0 ? "Book" : `Pay ${usd(total)}`;
-  const daysLabel = dates.length === 1 ? "1 day" : `${dates.length} days`;
-  const durationLabel = DURATIONS.find((option) => option.value === duration)?.label || "";
+  const daysLabel = dates.length === 1 ? (dates[0] === today ? "Today" : "1 day") : `${dates.length} days`;
+  const durationLabel = seatMapDurationName(duration, range || undefined);
+  const hourlyDay = duration === "hours" ? quote?.price.days[0] : undefined;
+  // Add-ons follow the desk caps: up to 4 hours is a half day.
+  const addOnIsDay = duration === "day" || (duration === "hours" && range !== null && range.endMinutes - range.startMinutes > 240);
 
   return (
     <div className="p-5" data-testid="seat-panel-content" data-resource-id={item.resourceId}>
@@ -761,7 +907,7 @@ function SeatPanel({
                       onChange={() => onAddOns(on ? addOnIds.filter((id) => id !== addOn.id) : [...addOnIds, addOn.id])}
                     />
                     <span className="flex-1 text-[15px] text-slate-800">{addOn.name}</span>
-                    <span className="text-sm text-slate-600">+{usd(duration === "day" ? addOn.dayCents : addOn.halfDayCents)}</span>
+                    <span className="text-sm text-slate-600">+{usd(addOnIsDay ? addOn.dayCents : addOn.halfDayCents)}</span>
                   </label>
                 );
               })}
@@ -771,6 +917,12 @@ function SeatPanel({
       ) : null}
 
       {/* Price: exactly the Stripe Checkout lines */}
+      {hourlyDay?.hourlyRateCents && hourlyDay.hours ? (
+        <p className="mt-4 text-sm text-slate-700" data-testid="hourly-rate">
+          {usd(hourlyDay.hourlyRateCents)} an hour · {hourlyDay.hours} {hourlyDay.hours === 1 ? "hour" : "hours"}
+          {hourlyDay.capApplied ? ` · capped at the ${hourlyDay.capApplied === "day" ? "full-day" : "half-day"} price` : ""}
+        </p>
+      ) : null}
       <div className="mt-4 rounded-xl bg-[#F5F6F8] p-4" aria-live="polite" data-testid="seat-price">
         {quoting && !quote ? (
           <p className="text-sm text-slate-600">Pricing…</p>

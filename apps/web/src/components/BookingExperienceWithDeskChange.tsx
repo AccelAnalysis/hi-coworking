@@ -20,7 +20,7 @@ import { bookingServiceType } from "@/lib/publishedSetups";
 import { functions } from "@/lib/firebase";
 import { useAuth } from "@/lib/authContext";
 import { fallbackSeatMap, loadPublishedSeatMap, type SeatMapLayoutView } from "@/lib/seatMapLayout";
-import { SEAT_MAP_PICKER } from "@/lib/seatMapPickerFlag";
+import { SEATMAP_BOOKING_V2, SEAT_MAP_PICKER } from "@/lib/seatMapPickerFlag";
 import {
   CONFERENCE_MEETING_HOURS,
   CONFERENCE_ROOM_CONFIG,
@@ -580,6 +580,12 @@ export default function BookingExperienceWithDeskChange() {
   }
 
   function chooseIntent(nextIntent: ResourceIntent) {
+    if (nextIntent === "DESK" && SEATMAP_BOOKING_V2) {
+      // Desks book on "Pick your seat" (morning, afternoon, full day). This
+      // flow stays for the meeting room's evening and Saturday times (CI-25).
+      window.location.assign("/book");
+      return;
+    }
     setIntent(nextIntent);
     setPreferredResourceId(null);
     setNotice(null);
@@ -842,7 +848,9 @@ export default function BookingExperienceWithDeskChange() {
               <span>
                 <span className="block text-lg font-semibold">Coworking desk</span>
                 <span className={`mt-1 block text-sm leading-6 ${intent === "DESK" ? "text-slate-300" : "text-slate-600"}`}>
-                  {officeOffered
+                  {SEATMAP_BOOKING_V2
+                    ? "Pick a seat on the floor plan for a morning, an afternoon, or a full day."
+                    : officeOffered
                     ? "Book a desk or the private office by the hour, half-day, or full day. If no single desk covers the whole stay, an optional one-change plan can still be offered."
                     : "Book a desk by the hour, half-day, or full day. If no single desk covers the whole stay, an optional one-change plan can still be offered."}
                 </span>
