@@ -227,7 +227,7 @@ function FloorPlanPlaceholder({ failed, onRetry }: { failed: boolean; onRetry: (
   );
 }
 
-export default function SeatMapBookingV2() {
+export default function SeatMapBookingV2({ preface = null }: { preface?: ReactNode }) {
   const { user } = useAuth();
   const [settings, setSettings] = useState<SeatMapSettingsDoc>(() => defaultSeatMapSettings());
   // null until the active layout loads: the first paint never uses a built-in drawing.
@@ -498,6 +498,7 @@ export default function SeatMapBookingV2() {
 
   return (
     <AppShell fullWidth>
+      {preface}
       <div className="bg-[#F5F6F8]">
         <div className="mx-auto max-w-[1360px] px-4 pb-32 pt-8 sm:px-6 lg:pb-12">
           <h1 className="font-display text-[34px] font-semibold leading-tight text-[#101D4B] sm:text-[40px]">Pick your seat</h1>

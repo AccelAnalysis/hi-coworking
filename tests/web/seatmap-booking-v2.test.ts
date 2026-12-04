@@ -27,7 +27,7 @@ describe("NEXT_PUBLIC_SEATMAP_BOOKING_V2", () => {
     expect(read("apps/web/next.config.ts")).toContain("NEXT_PUBLIC_SEATMAP_BOOKING_V2");
     expect(read("apps/web/src/app/book/page.tsx")).toMatch(/SEATMAP_BOOKING_V2 \? <BookRouter \/> : <BookingExperience \/>/);
     const router = read("apps/web/src/app/book/BookRouter.tsx");
-    expect(router).toMatch(/meeting \? <BookingExperience \/> : <SeatMapBookingV2 \/>/);
+    expect(router).toMatch(/meeting \? <BookingExperience \/> : <SeatMapBookingV2 preface=\{floorPlan\} \/>/);
     expect(read("apps/web/src/components/seatmap/SeatMapBookingV2.tsx")).toContain('href="/book?resource=mode-conference"');
   });
 });

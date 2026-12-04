@@ -8,14 +8,10 @@ import {
   CalendarClock,
   Presentation,
   UserPlus,
-  MapPin,
-  Wifi,
-  Users,
-  Briefcase,
 } from "lucide-react";
 import { BackgroundGradients } from "@/components/BackgroundGradients";
 import { MicroCoworkingSection } from "@/components/sections/MicroCoworkingSection";
-import { WhyHiExistsSection } from "@/components/sections/WhyHiExistsSection";
+import { SpaceFacts } from "@/components/sections/SpaceFacts";
 import { PublicSiteGate } from "@/components/PublicSiteGate";
 import { useAuth } from "@/lib/authContext";
 import { MY_HI_HREF } from "@/lib/myHiNav";
@@ -36,9 +32,6 @@ export function HomePage() {
         {/* Hero Section */}
         <header className="pt-12 pb-20 md:pt-20 md:pb-32 px-6 relative z-10">
           <div className="max-w-4xl mx-auto text-center space-y-8">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/50 backdrop-blur-sm text-[#101D4B] text-xs font-semibold tracking-wide uppercase border border-[#C5CADB] shadow-sm">
-              <MapPin size={12} /> Carrollton, VA
-            </div>
             <h1 className="font-display text-5xl md:text-8xl font-semibold tracking-tight text-slate-900 leading-[1.1] drop-shadow-sm">
               Big ideas.<br />
               <span className="text-slate-400">Intimate space.</span>
@@ -70,31 +63,9 @@ export function HomePage() {
           </div>
         </header>
 
+        <SpaceFacts />
+
         <MicroCoworkingSection />
-
-        {/* Who It's For */}
-        <section className="py-20 md:py-32 px-6 md:px-12 max-w-7xl mx-auto">
-          <div className="text-center mb-16">
-            <h2 className="font-display text-3xl font-semibold mb-4 tracking-tight">Who Hi Coworking Is For</h2>
-            <p className="text-slate-600">If any of this sounds familiar, you&apos;re in the right place.</p>
-          </div>
-          <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
-            {[
-              { icon: Wifi, title: "Remote Workers", desc: "Need separation from home to actually get things done." },
-              { icon: Briefcase, title: "Independent Owners", desc: "Owners who don't yet need a full office lease." },
-              { icon: Users, title: "Consultants", desc: "Analysts, creatives, and builders who value focus." },
-              { icon: MapPin, title: "Locals", desc: "People who want a workspace nearby—not a commute." },
-            ].map((card, i) => (
-              <div key={i} className="bg-white/70 backdrop-blur-md p-8 rounded-2xl border border-white/50 shadow-xl shadow-slate-200/50 hover:shadow-2xl hover:shadow-slate-200/70 hover:-translate-y-1 transition-all duration-300 group hover:border-[#C5CADB]">
-                <card.icon className="w-10 h-10 text-slate-400 group-hover:text-[#101D4B] transition-colors mb-4" />
-                <h3 className="font-bold text-lg mb-2">{card.title}</h3>
-                <p className="text-slate-600 text-sm leading-relaxed">{card.desc}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        <WhyHiExistsSection />
 
         {/* CTA */}
         <section className="py-20 md:py-32 px-6 md:px-12 max-w-7xl mx-auto">

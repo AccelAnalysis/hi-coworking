@@ -12,7 +12,7 @@ import { SEATMAP_BOOKING_V2 } from "@/lib/seatMapPickerFlag";
 export default function SpacesPage() {
   return (
     <PublicSiteGate>
-      {SEATMAP_BOOKING_V2 ? <BookRouter /> : <BookingExperience />}
+      {SEATMAP_BOOKING_V2 ? <BookRouter showFloorPlan /> : <BookingExperience />}
     </PublicSiteGate>
   );
 }
