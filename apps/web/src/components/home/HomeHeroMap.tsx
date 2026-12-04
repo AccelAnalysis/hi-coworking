@@ -1,17 +1,18 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import * as maplibregl from "maplibre-gl";
+import "maplibre-gl/dist/maplibre-gl.css";
 import { HiLogo } from "@/components/HiLogo";
-import mapboxgl from "mapbox-gl";
-import "mapbox-gl/dist/mapbox-gl.css";
-import L from "leaflet";
-import "leaflet/dist/leaflet.css";
 import { PUBLIC_MAP_LATITUDE, PUBLIC_MAP_LONGITUDE } from "@/lib/publicSite";
 import {
   BRIDGE_TO_CARROLLTON,
   CARROLLTON_FROM_SOUTH,
   ISLE_OF_WIGHT_RING,
 } from "@/lib/homeHeroGeometry";
+
+/** OpenFreeMap Light. Glyphs and tiles come from that style document. */
+export const OPENFREEMAP_LIGHT_STYLE = "https://tiles.openfreemap.org/styles/positron";
 
 const HI: [number, number] = [PUBLIC_MAP_LONGITUDE, PUBLIC_MAP_LATITUDE];
 
@@ -33,6 +34,11 @@ const LANDMARKS: { name: string; lng: number; lat: number }[] = [
 ];
 
 type LngLat = [number, number];
+type HeroCaption = "none" | "tagline" | "wordmark";
+
+const FADE_MS = 700;
+const TAGLINE_HOLD_MS = 1400;
+const WORDMARK_HOLD_MS = 1600;
 
 function countyCenter(): LngLat {
   let minLng = 180;
@@ -107,6 +113,14 @@ function prefersReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+/** MapLibre's compact mode can still add the expanded class on first layout. Strip it so the control loads as the "i". */
+function collapseAttribution(map: maplibregl.Map) {
+  const attrib = map.getContainer().querySelector(".maplibregl-ctrl-attrib");
+  if (!attrib) return;
+  attrib.classList.add("maplibregl-compact");
+  attrib.classList.remove("maplibregl-compact-show");
+}
+
 export function HomeHeroMap() {
   const ref = useRef<HTMLDivElement>(null);
   const [caption, setCaption] = useState<HeroCaption>("none");
@@ -114,7 +128,6 @@ export function HomeHeroMap() {
   useEffect(() => {
     const node = ref.current;
     if (!node) return;
-    const token = process.env.NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN?.trim();
     const reduced = prefersReducedMotion();
     let stopped = false;
     let holding = false;
@@ -124,7 +137,6 @@ export function HomeHeroMap() {
     const cleanups: Array<() => void> = [];
 
     const paused = () => holding || !onScreen || !tabVisible;
-
     const sleep = (ms: number) => new Promise<void>((resolve) => {
       const step = 80;
       let left = ms;
@@ -143,7 +155,6 @@ export function HomeHeroMap() {
       };
       tick();
     });
-
     const hold = () => {
       holding = true;
       window.clearTimeout(resumeTimer);
@@ -176,11 +187,7 @@ export function HomeHeroMap() {
       isStopped: () => stopped,
       setCaption,
     };
-    if (token) {
-      mountMapbox(node, token, tour);
-    } else {
-      mountLeaflet(node, tour);
-    }
+    mountMapLibre(node, tour);
 
     return () => {
       stopped = true;
@@ -224,12 +231,6 @@ function HeroCaptions({ caption }: { caption: HeroCaption }) {
   );
 }
 
-type HeroCaption = "none" | "tagline" | "wordmark";
-
-const FADE_MS = 700;
-const TAGLINE_HOLD_MS = 1400;
-const WORDMARK_HOLD_MS = 1600;
-
 type Tour = {
   reduced: boolean;
   sleep: (ms: number) => Promise<void>;
@@ -265,17 +266,17 @@ function bindPointerPause(target: HTMLElement, tour: Tour) {
   });
 }
 
-function mountMapbox(node: HTMLElement, token: string, tour: Tour) {
-  mapboxgl.accessToken = token;
-  const map = new mapboxgl.Map({
+function mountMapLibre(node: HTMLElement, tour: Tour) {
+  const map = new maplibregl.Map({
     container: node,
-    style: "mapbox://styles/mapbox/light-v11",
+    style: OPENFREEMAP_LIGHT_STYLE,
     center: COUNTY,
     zoom: 9.15,
     pitch: 0,
     bearing: 0,
-    attributionControl: true,
-    antialias: true,
+    maxPitch: 85,
+    attributionControl: { compact: true },
+    canvasContextAttributes: { antialias: true },
   });
   map.dragRotate.enable();
   map.touchZoomRotate.enable();
@@ -287,10 +288,15 @@ function mountMapbox(node: HTMLElement, token: string, tour: Tour) {
   for (const event of ["dragend", "zoomend", "rotateend", "pitchend"] as const) {
     map.on(event, tour.release);
   }
+  map.on("load", () => {
+    collapseAttribution(map);
+    window.setTimeout(() => collapseAttribution(map), 0);
+    window.setTimeout(() => collapseAttribution(map), 500);
+  });
 
   const hi = hiElement();
-  const hiMarker = new mapboxgl.Marker({ element: hi, anchor: "bottom" }).setLngLat(HI).addTo(map);
-  const landmarks: mapboxgl.Marker[] = [];
+  const hiMarker = new maplibregl.Marker({ element: hi, anchor: "bottom" }).setLngLat(HI).addTo(map);
+  const landmarks: maplibregl.Marker[] = [];
 
   const fly = (center: LngLat, zoom: number, pitch: number, bearing: number, duration: number) => new Promise<void>((resolve) => {
     if (tour.isStopped()) {
@@ -309,6 +315,7 @@ function mountMapbox(node: HTMLElement, token: string, tour: Tour) {
   });
 
   map.on("load", () => {
+    collapseAttribution(map);
     map.addSource("iow-county", { type: "geojson", data: countyCollection() });
     map.addLayer({
       id: "iow-fill",
@@ -330,33 +337,32 @@ function mountMapbox(node: HTMLElement, token: string, tour: Tour) {
       id: "approach-roads",
       type: "line",
       source: "approach-roads",
-      paint: { "line-color": "#101D4B", "line-width": 4, "line-opacity": tour.reduced ? 0 : 0 },
+      paint: { "line-color": "#101D4B", "line-width": 4, "line-opacity": 0 },
     });
-    if (!map.getLayer("3d-buildings")) {
+    if (!map.getLayer("hi-buildings-3d")) {
       map.addLayer({
-        id: "3d-buildings",
-        source: "composite",
-        "source-layer": "building",
-        filter: ["==", ["get", "extrude"], "true"],
+        id: "hi-buildings-3d",
         type: "fill-extrusion",
+        source: "openmaptiles",
+        "source-layer": "building",
         minzoom: 15,
         paint: {
-          "fill-extrusion-color": "#c5cadb",
-          "fill-extrusion-height": ["get", "height"],
-          "fill-extrusion-base": ["get", "min_height"],
-          "fill-extrusion-opacity": 0.55,
+          "fill-extrusion-color": "#d5d5d0",
+          "fill-extrusion-height": ["coalesce", ["get", "render_height"], 0],
+          "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
+          "fill-extrusion-opacity": 0.6,
         },
       });
     }
-    if (!tour.reduced) void runMapbox(map, hi, hiMarker, landmarks, fly, tour);
+    if (!tour.reduced) void runTour(map, hi, hiMarker, landmarks, fly, tour);
   });
 }
 
-async function runMapbox(
-  map: mapboxgl.Map,
+async function runTour(
+  map: maplibregl.Map,
   hi: HTMLDivElement,
-  hiMarker: mapboxgl.Marker,
-  landmarks: mapboxgl.Marker[],
+  hiMarker: maplibregl.Marker,
+  landmarks: maplibregl.Marker[],
   fly: (center: LngLat, zoom: number, pitch: number, bearing: number, duration: number) => Promise<void>,
   tour: Tour,
 ) {
@@ -379,7 +385,7 @@ async function runMapbox(
     await fly(HI, 13.05, 0, 0, 2200);
     for (const place of LANDMARKS) {
       if (tour.isStopped()) return;
-      const marker = new mapboxgl.Marker({ element: landmarkElement(place.name), anchor: "bottom" })
+      const marker = new maplibregl.Marker({ element: landmarkElement(place.name), anchor: "bottom" })
         .setLngLat([place.lng, place.lat])
         .addTo(map);
       landmarks.push(marker);
@@ -397,89 +403,4 @@ async function runMapbox(
     setPinFilled(hi, false);
     await fly(COUNTY, 9.15, 0, 0, 2400);
   }
-}
-
-function mountLeaflet(node: HTMLElement, tour: Tour) {
-  const map = L.map(node, {
-    zoomControl: true,
-    attributionControl: true,
-    scrollWheelZoom: true,
-  }).setView([COUNTY[1], COUNTY[0]], 9.15);
-  tour.cleanups.push(() => map.remove());
-  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-    maxZoom: 19,
-  }).addTo(map);
-  L.geoJSON(countyCollection() as GeoJSON.GeoJsonObject, {
-    style: { color: "#101D4B", weight: 2, fillColor: "#101D4B", fillOpacity: 0.08 },
-  }).addTo(map);
-  const roads = L.geoJSON(lineCollection([BRIDGE_TO_CARROLLTON, CARROLLTON_FROM_SOUTH]) as GeoJSON.GeoJsonObject, {
-    style: { color: "#101D4B", weight: 4, opacity: 0 },
-  }).addTo(map);
-  const hiIcon = L.divIcon({
-    className: "",
-    html: hiElement(),
-    iconSize: [48, 61],
-    iconAnchor: [24, 61],
-  });
-  const hiMarker = L.marker([HI[1], HI[0]], { icon: hiIcon, zIndexOffset: 1000 }).addTo(map);
-  const landmarks: L.Marker[] = [];
-  bindPointerPause(node, tour);
-  map.on("dragstart zoomstart", tour.hold);
-  map.on("dragend zoomend", tour.release);
-
-  const fly = (center: LngLat, zoom: number) => new Promise<void>((resolve) => {
-    if (tour.isStopped()) {
-      resolve();
-      return;
-    }
-    let settled = false;
-    const finish = () => {
-      if (settled) return;
-      settled = true;
-      resolve();
-    };
-    map.once("moveend", finish);
-    map.flyTo([center[1], center[0]], zoom, { duration: 1.8 });
-    window.setTimeout(finish, 2300);
-  });
-
-  if (tour.reduced) return;
-
-  const loop = async () => {
-    while (!tour.isStopped()) {
-      tour.setCaption("none");
-      setPinFilled(hiMarker.getElement(), false);
-      landmarks.forEach((marker) => marker.remove());
-      landmarks.length = 0;
-      roads.setStyle({ opacity: 0 });
-      await fly(COUNTY, 9.15);
-      roads.setStyle({ opacity: 0.95 });
-      await tour.sleep(1500);
-      await fly(HI, 13.05);
-      for (const place of LANDMARKS) {
-        if (tour.isStopped()) return;
-        const icon = L.divIcon({
-          className: "",
-          html: landmarkElement(place.name),
-          iconSize: [150, 48],
-          iconAnchor: [75, 14],
-        });
-        landmarks.push(L.marker([place.lat, place.lng], { icon }).addTo(map));
-        await tour.sleep(340);
-      }
-      hiMarker.getElement()?.querySelector("img")?.classList.add("hi-hero-pin-pulse");
-      await tour.sleep(1000);
-      hiMarker.getElement()?.querySelector("img")?.classList.remove("hi-hero-pin-pulse");
-      await fly(HI, 16);
-      setPinFilled(hiMarker.getElement(), true);
-      await fly(HI, 18);
-      await playCloseCaptions(tour);
-      if (tour.isStopped()) return;
-      tour.setCaption("none");
-      setPinFilled(hiMarker.getElement(), false);
-      await fly(COUNTY, 9.15);
-    }
-  };
-  void loop();
 }
