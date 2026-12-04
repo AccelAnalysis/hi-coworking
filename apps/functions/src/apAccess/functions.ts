@@ -128,7 +128,7 @@ const fetchSender: Sender = async (url, body, signature) => {
 
 const hmacHex = (key: string, message: string) => createHmac("sha256", key).update(message).digest("hex");
 
-/** Send one queued request. Throws on a retryable failure so the trigger retries. */
+/** Send one queued request. Throws on a retryable failure (deliverWithRetries tries again). */
 export async function deliverApAccess(
   ref: FirebaseFirestore.DocumentReference,
   data: { uid?: unknown; payload?: GrantPayload | EndPayload; status?: unknown },
@@ -155,18 +155,39 @@ export async function deliverApAccess(
   throw new Error(`Accel Procurement access request failed with ${result.status}`);
 }
 
+/** Waits between attempts in one run. The trigger has no platform retry (a retry policy needs a forced deploy). */
+export const AP_DELIVERY_WAITS_MS = [5_000, 20_000];
+
+/**
+ * Send one queued request, trying again in the same run after a server error or timeout. If every attempt fails,
+ * the queued doc is marked "error" with the last reason and stays for staff to resend. Never throws.
+ */
+export async function deliverWithRetries(
+  ref: FirebaseFirestore.DocumentReference,
+  data: { uid?: unknown; payload?: GrantPayload | EndPayload; status?: unknown },
+  options: { url: string; secret: string; send?: Sender; waits?: number[]; sleep?: (ms: number) => Promise<void> },
+): Promise<string> {
+  const waits = options.waits ?? AP_DELIVERY_WAITS_MS;
+  const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  let lastError = "";
+  for (let attempt = 0; attempt <= waits.length; attempt += 1) {
+    if (attempt > 0) await sleep(waits[attempt - 1]);
+    try {
+      return await deliverApAccess(ref, data, { url: options.url, secret: options.secret, send: options.send });
+    } catch (err) {
+      lastError = err instanceof Error ? err.message.slice(0, 200) : "delivery failed";
+    }
+  }
+  await ref.update({ status: "error", attempts: waits.length + 1, lastError, failedAt: Date.now() });
+  logger.error("Accel Procurement access request not delivered", { id: ref.id, lastError });
+  return "error";
+}
+
 export const apAccess_sync = onDocumentCreated(
-  { document: `${AP_ACCESS_SYNC_COLLECTION}/{id}`, secrets: [signingSecret], retry: true },
+  { document: `${AP_ACCESS_SYNC_COLLECTION}/{id}`, secrets: [signingSecret], timeoutSeconds: 120 },
   async (event) => {
     const snap = event.data;
     if (!snap) return;
-    // Give up after a day of retries (Accel Procurement down); the queued doc stays for staff to resend.
-    const createdAt = typeof snap.get("createdAt") === "number" ? snap.get("createdAt") : Date.now();
-    if (Date.now() - createdAt > 24 * 60 * 60 * 1000) {
-      await snap.ref.update({ status: "expired" });
-      logger.error("Accel Procurement access request expired", { id: snap.id });
-      return;
-    }
-    await deliverApAccess(snap.ref, snap.data(), { url: apAccessUrl.value(), secret: signingSecret.value() });
+    await deliverWithRetries(snap.ref, snap.data(), { url: apAccessUrl.value(), secret: signingSecret.value() });
   },
 );
