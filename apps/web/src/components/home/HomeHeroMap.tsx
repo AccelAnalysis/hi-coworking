@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { HiLogo } from "@/components/HiLogo";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import L from "leaflet";
@@ -104,6 +105,7 @@ function prefersReducedMotion(): boolean {
 
 export function HomeHeroMap() {
   const ref = useRef<HTMLDivElement>(null);
+  const [caption, setCaption] = useState<HeroCaption>("none");
 
   useEffect(() => {
     const node = ref.current;
@@ -161,29 +163,68 @@ export function HomeHeroMap() {
     document.addEventListener("visibilitychange", onVisibility);
     cleanups.push(() => document.removeEventListener("visibilitychange", onVisibility));
 
+    const tour: Tour = {
+      reduced,
+      sleep,
+      hold,
+      release,
+      cleanups,
+      isStopped: () => stopped,
+      setCaption,
+    };
     if (token) {
-      mountMapbox(node, token, { reduced, sleep, hold, release, cleanups, isStopped: () => stopped });
+      mountMapbox(node, token, tour);
     } else {
-      mountLeaflet(node, { reduced, sleep, hold, release, cleanups, isStopped: () => stopped });
+      mountLeaflet(node, tour);
     }
 
     return () => {
       stopped = true;
       window.clearTimeout(resumeTimer);
+      setCaption("none");
       cleanups.forEach((fn) => fn());
     };
   }, []);
 
   return (
-    <div
-      ref={ref}
-      className="absolute inset-0"
-      data-testid="home-hero-map"
-      role="img"
-      aria-label="Map of Isle of Wight County with Hi Coworking in Carrollton"
-    />
+    <div className="absolute inset-0">
+      <div
+        ref={ref}
+        className="absolute inset-0"
+        data-testid="home-hero-map"
+        role="img"
+        aria-label="Map of Isle of Wight County with Hi Coworking in Carrollton"
+      />
+      <HeroCaptions caption={caption} />
+    </div>
   );
 }
+
+function HeroCaptions({ caption }: { caption: HeroCaption }) {
+  const plate = "pointer-events-none absolute left-1/2 top-[18%] w-[min(92vw,40rem)] -translate-x-1/2 rounded-3xl bg-white/90 px-6 py-5 text-center shadow-xl shadow-[#101D4B]/10 transition-opacity duration-700";
+  return (
+    <div className="pointer-events-none absolute inset-0 z-[1]" aria-hidden="true">
+      <p
+        data-testid="hero-tagline-overlay"
+        className={`${plate} font-display text-4xl font-semibold leading-tight text-[#101D4B] md:text-6xl ${caption === "tagline" ? "opacity-100" : "opacity-0"}`}
+      >
+        Big ideas. Intimate space.
+      </p>
+      <div
+        data-testid="hero-wordmark-overlay"
+        className={`${plate} flex justify-center ${caption === "wordmark" ? "opacity-100" : "opacity-0"}`}
+      >
+        <HiLogo tone="light" size={64} withWordmark />
+      </div>
+    </div>
+  );
+}
+
+type HeroCaption = "none" | "tagline" | "wordmark";
+
+const FADE_MS = 700;
+const TAGLINE_HOLD_MS = 1400;
+const WORDMARK_HOLD_MS = 1600;
 
 type Tour = {
   reduced: boolean;
@@ -192,7 +233,20 @@ type Tour = {
   release: () => void;
   cleanups: Array<() => void>;
   isStopped: () => boolean;
+  setCaption: (caption: HeroCaption) => void;
 };
+
+/** After the marker fills the view: tagline, then the Hi wordmark, then clear it as the county zoom starts. */
+async function playCloseCaptions(tour: Tour) {
+  tour.setCaption("tagline");
+  await tour.sleep(FADE_MS + TAGLINE_HOLD_MS);
+  if (tour.isStopped()) return;
+  tour.setCaption("none");
+  await tour.sleep(FADE_MS);
+  if (tour.isStopped()) return;
+  tour.setCaption("wordmark");
+  await tour.sleep(FADE_MS + WORDMARK_HOLD_MS);
+}
 
 function bindPointerPause(target: HTMLElement, tour: Tour) {
   const down = () => tour.hold();
@@ -310,6 +364,7 @@ async function runMapbox(
     landmarks.length = 0;
   };
   while (!tour.isStopped()) {
+    tour.setCaption("none");
     clearLandmarks();
     showRoads(0);
     hiMarker.setLngLat(HI);
@@ -330,7 +385,9 @@ async function runMapbox(
     hi.querySelector("img")?.classList.remove("hi-hero-pin-pulse");
     await fly(HI, 14.6, 60, -18, 1800);
     await fly(HI, 17.35, 64, -8, 2000);
-    await tour.sleep(1300);
+    await playCloseCaptions(tour);
+    if (tour.isStopped()) return;
+    tour.setCaption("none");
     await fly(COUNTY, 9.15, 0, 0, 2400);
   }
 }
@@ -384,6 +441,7 @@ function mountLeaflet(node: HTMLElement, tour: Tour) {
 
   const loop = async () => {
     while (!tour.isStopped()) {
+      tour.setCaption("none");
       landmarks.forEach((marker) => marker.remove());
       landmarks.length = 0;
       roads.setStyle({ opacity: 0 });
@@ -407,7 +465,9 @@ function mountLeaflet(node: HTMLElement, tour: Tour) {
       hiMarker.getElement()?.querySelector("img")?.classList.remove("hi-hero-pin-pulse");
       await fly(HI, 15.2);
       await fly(HI, 17.2);
-      await tour.sleep(1300);
+      await playCloseCaptions(tour);
+      if (tour.isStopped()) return;
+      tour.setCaption("none");
       await fly(COUNTY, 9.15);
     }
   };
