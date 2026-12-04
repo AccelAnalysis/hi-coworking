@@ -86,6 +86,10 @@ function landmarkElement(name: string): HTMLDivElement {
   return root;
 }
 
+function setPinFilled(root: ParentNode | null | undefined, filled: boolean) {
+  root?.querySelector("img")?.classList.toggle("hi-hero-pin-fill", filled);
+}
+
 function hiElement(): HTMLDivElement {
   const root = document.createElement("div");
   const glyph = document.createElement("img");
@@ -201,20 +205,20 @@ export function HomeHeroMap() {
 }
 
 function HeroCaptions({ caption }: { caption: HeroCaption }) {
-  const plate = "pointer-events-none absolute left-1/2 top-[18%] w-[min(92vw,40rem)] -translate-x-1/2 rounded-3xl bg-white/90 px-6 py-5 text-center shadow-xl shadow-[#101D4B]/10 transition-opacity duration-700";
+  const place = "pointer-events-none absolute left-1/2 top-[16%] -translate-x-1/2 transition-opacity duration-700";
   return (
     <div className="pointer-events-none absolute inset-0 z-[1]" aria-hidden="true">
       <p
         data-testid="hero-tagline-overlay"
-        className={`${plate} font-display text-4xl font-semibold leading-tight text-[#101D4B] md:text-6xl ${caption === "tagline" ? "opacity-100" : "opacity-0"}`}
+        className={`${place} w-[min(92vw,40rem)] rounded-3xl bg-white/90 px-6 py-5 text-center font-display text-4xl font-semibold leading-tight text-[#101D4B] shadow-xl shadow-[#101D4B]/10 md:text-6xl ${caption === "tagline" ? "opacity-100" : "opacity-0"}`}
       >
         Big ideas. Intimate space.
       </p>
       <div
         data-testid="hero-wordmark-overlay"
-        className={`${plate} flex justify-center ${caption === "wordmark" ? "opacity-100" : "opacity-0"}`}
+        className={`${place} hi-hero-wordmark ${caption === "wordmark" ? "opacity-100" : "opacity-0"}`}
       >
-        <HiLogo tone="light" size={64} withWordmark />
+        <HiLogo tone="light" size={96} withWordmark />
       </div>
     </div>
   );
@@ -365,6 +369,7 @@ async function runMapbox(
   };
   while (!tour.isStopped()) {
     tour.setCaption("none");
+    setPinFilled(hi, false);
     clearLandmarks();
     showRoads(0);
     hiMarker.setLngLat(HI);
@@ -384,10 +389,12 @@ async function runMapbox(
     await tour.sleep(1000);
     hi.querySelector("img")?.classList.remove("hi-hero-pin-pulse");
     await fly(HI, 14.6, 60, -18, 1800);
-    await fly(HI, 17.35, 64, -8, 2000);
+    setPinFilled(hi, true);
+    await fly(HI, 18.6, 64, -8, 2000);
     await playCloseCaptions(tour);
     if (tour.isStopped()) return;
     tour.setCaption("none");
+    setPinFilled(hi, false);
     await fly(COUNTY, 9.15, 0, 0, 2400);
   }
 }
@@ -442,6 +449,7 @@ function mountLeaflet(node: HTMLElement, tour: Tour) {
   const loop = async () => {
     while (!tour.isStopped()) {
       tour.setCaption("none");
+      setPinFilled(hiMarker.getElement(), false);
       landmarks.forEach((marker) => marker.remove());
       landmarks.length = 0;
       roads.setStyle({ opacity: 0 });
@@ -463,11 +471,13 @@ function mountLeaflet(node: HTMLElement, tour: Tour) {
       hiMarker.getElement()?.querySelector("img")?.classList.add("hi-hero-pin-pulse");
       await tour.sleep(1000);
       hiMarker.getElement()?.querySelector("img")?.classList.remove("hi-hero-pin-pulse");
-      await fly(HI, 15.2);
-      await fly(HI, 17.2);
+      await fly(HI, 16);
+      setPinFilled(hiMarker.getElement(), true);
+      await fly(HI, 18);
       await playCloseCaptions(tour);
       if (tour.isStopped()) return;
       tour.setCaption("none");
+      setPinFilled(hiMarker.getElement(), false);
       await fly(COUNTY, 9.15);
     }
   };

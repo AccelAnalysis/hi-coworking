@@ -51,6 +51,14 @@ body.sayhi-brand .font-display {
 .hi-hero-pin-pulse {
   animation: hi-hero-pulse 900ms ease-in-out;
 }
+.hi-hero-pin-fill {
+  width: min(78vw, 72vh) !important;
+  height: auto !important;
+  transition: width 900ms ease;
+}
+.hi-hero-wordmark {
+  filter: drop-shadow(0 2px 10px rgba(16, 29, 75, 0.45));
+}
 @keyframes hi-hero-drop {
   from { transform: translateY(-14px); opacity: 0; }
   to { transform: translateY(0); opacity: 1; }
