@@ -1,4 +1,4 @@
-// Isolated deploy source for the 45 default-codebase functions that main
+// Isolated deploy source for the 47 default-codebase functions that main
 // exports and that are deployed in hi-coworking-plat today.
 //
 // apps/functions/src/main.ts also loads eventMarketing.ts, which declares the
@@ -18,6 +18,8 @@
 export {
   admin_backfillQBO,
   admin_syncPaymentToQBO,
+  apAccess_consent,
+  apAccess_sync,
   authProvisionOnCreate,
   businessReferral_confirmConsent,
   businessReferral_create,

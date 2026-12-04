@@ -105,11 +105,15 @@ describe("membership plans and live Stripe prices", () => {
     expect(getTierByPriceId("")).toBeUndefined();
   });
 
-  it("retires Virtual Office / Virtual Plus wording and mentions bundled Founders access", () => {
+  it("retires Virtual Office / Virtual Plus wording and promises Accel Procurement Growth (not Founders) on every plan", () => {
     for (const tier of [...FUNCTIONS_TIERS, ...shared.MEMBERSHIP_TIERS]) {
       expect(`${tier.name} ${tier.features.join(" ")}`).not.toMatch(/Virtual Office|Virtual Plus/);
     }
-    expect(getTierById("virtual")!.features.join(" ")).toMatch(/Accel Procurement Founders access/);
+    for (const tier of [...FUNCTIONS_TIERS, ...shared.MEMBERSHIP_TIERS]) {
+      expect(tier.features).toContain("Accel Procurement Growth included");
+      expect(tier.features.join(" ")).not.toMatch(/Founders/);
+    }
+    for (const tier of shared.MEMBERSHIP_TIERS) expect(tier.includesApGrowth).toBe(true);
     expect(getTierById("virtual")!.features.join(" ")).toMatch(/No mail service/);
   });
 

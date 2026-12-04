@@ -41,6 +41,7 @@ import { AccessCodeStack } from "@/components/sayhi/AccessCodeStack";
 import type { AccessGrantSummary } from "@/lib/accessCodeView";
 import { SAYHI_FLOW, SAYHI_PREVIEW_DEMO, VIRTUAL_ADDRESS } from "@/lib/sayhiFlags";
 import { BillingAddressCard } from "@/components/sayhi/BillingAddressCard";
+import { ApAccessCard } from "@/components/sayhi/ApAccessCard";
 import { readBillingAddress, type BillingAddress } from "@/lib/billingAddressView";
 import { demoData, demoKind, isEmailPreview, type DemoKind } from "@/lib/sayhiDemo";
 import dynamic from "next/dynamic";
@@ -638,6 +639,11 @@ function AccountBookingsContent({ demo = null }: { demo?: DemoKind | null }) {
                 </Link>
               </div>
             ) : null}
+
+            <ApAccessCard
+              apAccess={(userDoc as { apAccess?: unknown } | null | undefined)?.apAccess}
+              membershipActive={membershipActive && !compMembership}
+            />
 
             {SAYHI_FLOW ? (
               <BillingAddressCard address={billingAddress} canManageBilling={hasBillingAccount} />

@@ -63,11 +63,12 @@ function loadManifest(source: string): Stack {
   return JSON.parse(output) as Stack;
 }
 
-// The 45 default-codebase functions that main exports (44 deployed before members_createBillingPortalSession).
-const ONLY = "functions:admin_backfillQBO,functions:admin_syncPaymentToQBO,functions:authProvisionOnCreate,functions:businessReferral_confirmConsent,functions:businessReferral_create,functions:businessReferral_createDispute,functions:businessReferral_prepareEvidenceAccess,functions:businessReferral_progress,functions:businessReferral_resolveDispute,functions:businessReferral_respond,functions:businessReferral_send,functions:businessReferral_updateConsent,functions:businessReferral_withdrawConsent,functions:createBooking,functions:createBookingQuote,functions:enrichment_link,functions:enrichment_search,functions:health,functions:intuit_checkConnection,functions:intuit_getAuthUrl,functions:intuit_oauthCallback,functions:leads_onNewLead,functions:leads_submitContact,functions:leads_submitLead,functions:members_createBillingPortalSession,functions:notify_eventRegistration,functions:notify_paymentCreated,functions:notify_referralUpdate,functions:notify_rfxCreated,functions:notify_rfxResponse,functions:org_create,functions:org_purchaseSeats,functions:payments_createQuickBooksInvoice,functions:payments_pollQBInvoices,functions:profile_update,functions:qb_chargeCard,functions:qb_createCheckout,functions:qb_paymentsWebhook,functions:qb_refundCharge,functions:referral_onStatusChange,functions:rfx_listManaged,functions:setUserRole,functions:stripe_createCheckoutSession,functions:stripe_webhook,functions:territory_list_released";
+// The 47 default-codebase functions that main exports (44 deployed before members_createBillingPortalSession; apAccess_* added 3 Dec 2026).
+const ONLY = "functions:admin_backfillQBO,functions:admin_syncPaymentToQBO,functions:apAccess_consent,functions:apAccess_sync,functions:authProvisionOnCreate,functions:businessReferral_confirmConsent,functions:businessReferral_create,functions:businessReferral_createDispute,functions:businessReferral_prepareEvidenceAccess,functions:businessReferral_progress,functions:businessReferral_resolveDispute,functions:businessReferral_respond,functions:businessReferral_send,functions:businessReferral_updateConsent,functions:businessReferral_withdrawConsent,functions:createBooking,functions:createBookingQuote,functions:enrichment_link,functions:enrichment_search,functions:health,functions:intuit_checkConnection,functions:intuit_getAuthUrl,functions:intuit_oauthCallback,functions:leads_onNewLead,functions:leads_submitContact,functions:leads_submitLead,functions:members_createBillingPortalSession,functions:notify_eventRegistration,functions:notify_paymentCreated,functions:notify_referralUpdate,functions:notify_rfxCreated,functions:notify_rfxResponse,functions:org_create,functions:org_purchaseSeats,functions:payments_createQuickBooksInvoice,functions:payments_pollQBInvoices,functions:profile_update,functions:qb_chargeCard,functions:qb_createCheckout,functions:qb_paymentsWebhook,functions:qb_refundCharge,functions:referral_onStatusChange,functions:rfx_listManaged,functions:setUserRole,functions:stripe_createCheckoutSession,functions:stripe_webhook,functions:territory_list_released";
 const CORE_IDS = ONLY.split(",").map((entry) => entry.replace("functions:", "")).sort();
 const DEPLOY = `npx firebase deploy --config firebase.core.json --project hi-coworking-plat --only ${ONLY} --non-interactive`;
 const CORE_SECRETS = [
+  "AP_ACCESS_SIGNING_SECRET",
   "HI_COWORKING_RESEND_API_KEY",
   "INTUIT_CLIENT_ID",
   "INTUIT_CLIENT_SECRET",
@@ -88,7 +89,7 @@ describe("isolated core functions deploy", () => {
   const trigger = yaml.split(/^jobs:/m)[0] ?? "";
 
   it("deploys into the default codebase from its own source on Node 22", () => {
-    expect(CORE_IDS).toHaveLength(45);
+    expect(CORE_IDS).toHaveLength(47);
     expect(config.functions.source).toBe("firebase/core-functions");
     expect(config.functions.codebase).toBeUndefined();
     expect(config.functions.region).toBe("us-central1");
@@ -119,7 +120,7 @@ describe("isolated core functions deploy", () => {
     expect(main).toContain('export { createBookingQuote, createBooking } from "./retiredBookingEndpoints";');
   });
 
-  it("emits exactly the 45 functions, identical to main's, with no Twilio, LinkedIn, or X secrets", () => {
+  it("emits exactly the 47 functions, identical to main's, with no Twilio, LinkedIn, or X secrets", () => {
     expect(existsSync("firebase/core-functions/lib/firebase/core-functions/src/index.js")).toBe(true);
     expect(existsSync("apps/functions/lib/main.js")).toBe(true);
     const core = loadManifest("firebase/core-functions");
@@ -135,7 +136,7 @@ describe("isolated core functions deploy", () => {
     expect(declared).toEqual(CORE_SECRETS.map((name) => `${name}:secret`));
     // New-lead alert params are plain strings with defaults (alerts off), never secrets.
     const strings = (core.params ?? []).filter((param) => param.type !== "secret").map((param) => `${param.name}:${param.type}`).sort();
-    expect(strings).toEqual(["LEAD_ALERTS_ENABLED:string", "LEAD_ALERT_TO:string"]);
+    expect(strings).toEqual(["AP_ACCESS_URL:string", "LEAD_ALERTS_ENABLED:string", "LEAD_ALERT_TO:string"]);
     const bound = Object.values(core.endpoints ?? {}).flatMap((endpoint) => (endpoint.secretEnvironmentVariables ?? []).map((secret) => secret.key));
     for (const name of [...declared.map((entry) => entry.split(":")[0]), ...bound]) expect(name).not.toMatch(BANNED);
     expect(JSON.stringify(core)).not.toMatch(/TWILIO_|LINKEDIN_|X_CLIENT/);
@@ -144,7 +145,7 @@ describe("isolated core functions deploy", () => {
     expect((main.params ?? []).map((param) => param.name)).toContain("TWILIO_ACCOUNT_SID");
   });
 
-  it("has a manual-only workflow gated by a typed confirmation that deploys just the 45 with --only", () => {
+  it("has a manual-only workflow gated by a typed confirmation that deploys just the 47 with --only", () => {
     expect(trigger).toContain("workflow_dispatch:");
     expect(trigger).not.toContain("push:");
     expect(trigger).not.toContain("pull_request");

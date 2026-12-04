@@ -37,6 +37,7 @@ import {
 import { notifyCancellationScheduled, notifyMembershipEnded } from "./memberNotifications";
 import { sayhiFlowEnabled } from "../sayhi/config";
 import { BILLING_ACCOUNT_DETAILS_COLLECTION, type BillingAddress } from "../sayhi/billingAddress";
+import { markApAccessEligible, queueApAccessEnd } from "../apAccess/functions";
 
 function getDb() { return admin.firestore(); }
 
@@ -157,6 +158,13 @@ async function processWebhookResult(
           planId: result.metadata.plan || "",
           eventId: result.eventId,
         }, { apiKey: resendApiKey });
+        // Accel Procurement: hold the account it set up, only for this membership and only if the member
+        // shared their details (apAccess/model.ts). Queued; apAccess_sync sends it. Sends no email.
+        await queueApAccessEnd(
+          result.metadata.uid || "",
+          result.metadata.subscriptionId || "",
+          Number(result.metadata.endedAtMs) || 0,
+        );
       }
       break;
     case "subscription_invoice_paid":
@@ -242,6 +250,12 @@ async function handlePaymentSucceeded(
   // Provision membership entitlements
   if (uid && plan) {
     await provisionMembership(uid, plan, subscriptionId, result.eventId);
+
+    // A new paid membership from Checkout may share with Accel Procurement (Growth included). Eligible only:
+    // nothing is shared until the member agrees on My Hi. Existing members are never backfilled.
+    if (result.metadata?.purpose === "membership" && subscriptionId) {
+      await markApAccessEligible(uid, subscriptionId);
+    }
 
     // Welcome email, once per Checkout session. Never throws, so a send
     // failure cannot fail the webhook or undo the activation above.

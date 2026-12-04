@@ -139,7 +139,7 @@ export default function PricingPage() {
                       {isSayHiConnect ? (
                         <>
                           <p className="text-sm font-semibold text-[#101D4B]">Desks at guest rates</p>
-                          <p className="text-xs text-[#3A4675] mt-0.5">Half-day from {usd(SEAT_TIERS.basic.guestHalfDayCents)} · Accel Procurement Founders access included</p>
+                          <p className="text-xs text-[#3A4675] mt-0.5">Half-day from {usd(SEAT_TIERS.basic.guestHalfDayCents)}</p>
                         </>
                       ) : (
                         <>
@@ -152,6 +152,12 @@ export default function PricingPage() {
                         </>
                       )}
                     </div>
+
+                    {tier.includesApGrowth ? (
+                      <p className="mt-3 text-xs text-[#3A4675]" data-testid="ap-growth-included">
+                        Accel Procurement Growth included. You choose whether to share your details with Accel Analysis after you join.
+                      </p>
+                    ) : null}
 
                     <ul className="mt-5 space-y-3 flex-1">
                       {visibleFeatures.map((feature) => (
