@@ -133,6 +133,7 @@ function nudgeLandmarkLabels(map: maplibregl.Map, hi: HTMLElement, markers: mapl
     [1, 0], [-1, 0], [0, -1], [0, 1],
     [1, -1], [-1, -1], [1, 1], [-1, 1],
   ];
+  const placed: Box[] = [];
   for (const marker of markers) {
     const root = marker.getElement();
     const label = root.querySelector(".hi-hero-pin-label");
@@ -165,9 +166,10 @@ function nudgeLandmarkLabels(map: maplibregl.Map, hi: HTMLElement, markers: mapl
         else if (dy < 0) top = -dist - lh;
         const rect = { left: dot.left + left, top: dot.top + top, right: dot.left + left + lw, bottom: dot.top + top + lh };
         const outside = outsideAmount(rect, bounds);
-        const hit = boxesHit(rect, pinBox);
+        const hit = boxesHit(rect, pinBox) || placed.some((other) => boxesHit(rect, other));
         if (!hit && outside === 0) {
           chosen = { left, top };
+          placed.push(rect);
           break;
         }
         const score = (hit ? 100000 : 0) + outside * 20 + dist;
@@ -179,6 +181,14 @@ function nudgeLandmarkLabels(map: maplibregl.Map, hi: HTMLElement, markers: mapl
       if (chosen) break;
     }
     const pos = chosen ?? bestPos;
+    if (!chosen) {
+      placed.push({
+        left: dot.left + pos.left,
+        top: dot.top + pos.top,
+        right: dot.left + pos.left + lw,
+        bottom: dot.top + pos.top + lh,
+      });
+    }
     label.style.left = `${pos.left}px`;
     label.style.top = `${pos.top}px`;
     label.style.textAlign = pos.left < 0 ? "right" : "left";
