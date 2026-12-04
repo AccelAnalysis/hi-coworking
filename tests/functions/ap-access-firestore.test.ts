@@ -90,6 +90,25 @@ describe("consent and delivery", () => {
     expect((await doc.ref.get()).get("status")).toBe("pending");
     expect(await mod.deliverApAccess(doc.ref, doc.data(), { url: "x", secret: "s", send: async () => ({ status: 401, json: null }) })).toBe("failed");
   });
+
+  it("tries again in the same run, then marks the request for staff without throwing", async () => {
+    await seedMember();
+    await mod.markApAccessEligible("u1", "sub_1", NOW);
+    await mod.consentToApAccess("u1", "mia@example.com", NOW);
+    const doc = (await db.collection("apAccessSync").get()).docs[0];
+    const waits: number[] = [];
+    const sleep = async (ms: number) => { waits.push(ms); };
+    let calls = 0;
+    const flaky = async () => (++calls < 3 ? { status: 503, json: null } : { status: 200, json: { status: "granted" } });
+    expect(await mod.deliverWithRetries(doc.ref, doc.data(), { url: "x", secret: "s", send: flaky, sleep })).toBe("granted");
+    expect(waits).toEqual(mod.AP_DELIVERY_WAITS_MS);
+    expect((await doc.ref.get()).get("status")).toBe("sent");
+
+    await doc.ref.update({ status: "pending" });
+    const down = async () => ({ status: 503, json: null });
+    expect(await mod.deliverWithRetries(doc.ref, (await doc.ref.get()).data()!, { url: "x", secret: "s", send: down, sleep })).toBe("error");
+    expect((await doc.ref.get()).data()).toMatchObject({ status: "error", attempts: 3 });
+  });
 });
 
 describe("membership end", () => {
