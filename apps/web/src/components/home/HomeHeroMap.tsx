@@ -309,12 +309,12 @@ type Tour = {
   setCaption: (caption: HeroCaption) => void;
 };
 
-/** The filled pin is already on screen. It leaves before either overlay, so both sit on the open map. */
+/** Filled pin is already held on screen. Fade it at that size, then the tagline and lockup, and wait until the lockup is gone. */
 async function playCloseCaptions(tour: Tour, hi: HTMLElement) {
-  setPinFilled(hi, false);
   setPinHidden(hi, true);
-  await tour.sleep(FADE_MS);
+  await tour.sleep(FADE_MS + 200);
   if (tour.isStopped()) return;
+  setPinFilled(hi, false);
   tour.setCaption("tagline");
   await tour.sleep(FADE_MS + TAGLINE_HOLD_MS);
   if (tour.isStopped()) return;
@@ -323,6 +323,9 @@ async function playCloseCaptions(tour: Tour, hi: HTMLElement) {
   if (tour.isStopped()) return;
   tour.setCaption("wordmark");
   await tour.sleep(FADE_MS + WORDMARK_HOLD_MS);
+  if (tour.isStopped()) return;
+  tour.setCaption("none");
+  await tour.sleep(FADE_MS + 200);
 }
 
 function bindPointerPause(target: HTMLElement, tour: Tour) {
@@ -504,16 +507,16 @@ async function runTour(
     hi.querySelector("img")?.classList.add("hi-hero-pin-pulse");
     await tour.sleep(2000);
     hi.querySelector("img")?.classList.remove("hi-hero-pin-pulse");
+    clearLandmarks();
     const layout = heroPinLayout();
     const pad = layout?.topPadding ?? 0;
     await fly(HI, 14.6, 60, -18, 3600, pad);
     setPinFilled(hi, true);
     await fly(HI, 18.6, 64, -8, 4000, pad);
+    await tour.sleep(2000);
     await playCloseCaptions(tour, hi);
     if (tour.isStopped()) return;
-    tour.setCaption("none");
     setPinHidden(hi, false);
-    setPinFilled(hi, false);
     await fly(COUNTY, 9.15, 0, 0, 4800, 0);
   }
 }
