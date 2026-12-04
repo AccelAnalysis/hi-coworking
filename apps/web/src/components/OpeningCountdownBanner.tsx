@@ -52,7 +52,9 @@ export function OpeningCountdownBanner({
     };
   }, [launchAt]);
 
-  if (now !== null && isPublicLaunchReached(now, launchAt)) {
+  // null until mounted, and nothing after launch, so the static HTML never
+  // includes the opening label or a countdown.
+  if (now === null || isPublicLaunchReached(now, launchAt)) {
     return null;
   }
 
@@ -69,7 +71,7 @@ export function OpeningCountdownBanner({
         <div className={styles.lead}>
           <p className={styles.title}>{label}</p>
           <Link href="/book" className={styles.cta}>
-            Book ahead
+            Book a desk
           </Link>
         </div>
         <div className={styles.clock} aria-hidden="true">

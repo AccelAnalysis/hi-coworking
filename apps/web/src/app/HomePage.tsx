@@ -16,8 +16,9 @@ import {
 import { BackgroundGradients } from "@/components/BackgroundGradients";
 import { MicroCoworkingSection } from "@/components/sections/MicroCoworkingSection";
 import { WhyHiExistsSection } from "@/components/sections/WhyHiExistsSection";
-import { CoreWorkspaceSection } from "@/components/sections/CoreWorkspaceSection";
 import { PublicSiteGate } from "@/components/PublicSiteGate";
+import { useAuth } from "@/lib/authContext";
+import { MY_HI_HREF } from "@/lib/myHiNav";
 import { SAYHI_FLOW } from "@/lib/sayhiFlags";
 
 const MapComponent = dynamic(
@@ -55,7 +56,7 @@ export function HomePage() {
                 href="/book"
                 className="group inline-flex items-center justify-center px-6 py-3 rounded-full font-medium bg-slate-900 text-white hover:bg-slate-800 shadow-xl shadow-slate-900/10 transition-all duration-300"
               >
-                Find a Space <ArrowRight size={18} className="ml-2 group-hover:translate-x-1 transition-transform" />
+                Book a desk <ArrowRight size={18} className="ml-2 group-hover:translate-x-1 transition-transform" />
               </Link>
               <Link
                 href="/pricing"
@@ -95,8 +96,6 @@ export function HomePage() {
 
         <WhyHiExistsSection />
 
-        <CoreWorkspaceSection variant="dark" />
-
         {/* CTA */}
         <section className="py-20 md:py-32 px-6 md:px-12 max-w-7xl mx-auto">
           <div className="bg-[#EEF0F6]/50 backdrop-blur-md rounded-2xl p-8 md:p-12 text-center max-w-4xl mx-auto border border-[#C5CADB] shadow-xl shadow-slate-200/50">
@@ -105,12 +104,7 @@ export function HomePage() {
               Hi Coworking is an intimate workspace—built intentionally for the way work actually happens. Join today or explore our spaces.
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
-              <Link
-                href="/register"
-                className="inline-flex items-center justify-center px-6 py-3 rounded-full font-medium bg-[#101D4B] hover:bg-[#3A4675] text-white border-transparent shadow-lg shadow-[#101D4B]/20 transition-all duration-300"
-              >
-                Create an Account
-              </Link>
+              <HomeAccountLink />
               <Link
                 href="/spaces"
                 className="inline-flex items-center justify-center px-6 py-3 rounded-full font-medium bg-white/80 backdrop-blur-sm text-[#101D4B] border border-[#C5CADB] hover:bg-white hover:shadow-md transition-all duration-300"
@@ -132,16 +126,35 @@ export function HomePage() {
  * with its own next step, then the map. Behind NEXT_PUBLIC_SAYHI_FLOW. */
 const HOME_ACTIONS = [
   { href: "/pricing", label: "Join", detail: "Membership plans", icon: UserPlus },
-  { href: "/book", label: "Book a Guest Pass", detail: "Pick a date and time for a desk", icon: CalendarClock },
-  { href: "/book?resource=mode-conference", label: "Book the Conference Room", detail: "See the room's calendar", icon: Presentation },
+  { href: "/book", label: "Book a desk", detail: "Pick a date and time for a desk", icon: CalendarClock },
+  { href: "/book?resource=mode-conference", label: "Book the Conference Room", detail: "Weekday 4-hour block, $249", icon: Presentation },
 ] as const;
+
+function HomeAccountLink() {
+  const { user } = useAuth();
+  if (user) {
+    return (
+      <Link
+        href={MY_HI_HREF}
+        className="inline-flex items-center justify-center px-6 py-3 rounded-full font-medium bg-[#101D4B] hover:bg-[#3A4675] text-white border-transparent shadow-lg shadow-[#101D4B]/20 transition-all duration-300"
+      >
+        Go to your SayHi page
+      </Link>
+    );
+  }
+  return (
+    <Link
+      href="/pricing"
+      className="inline-flex items-center justify-center px-6 py-3 rounded-full font-medium bg-[#101D4B] hover:bg-[#3A4675] text-white border-transparent shadow-lg shadow-[#101D4B]/20 transition-all duration-300"
+    >
+      Create an Account
+    </Link>
+  );
+}
 
 function SayHiHomeActions() {
   return (
     <div className="space-y-8 pt-2" data-testid="sayhi-home-actions">
-      <p className="inline-flex rounded-full bg-[#EEF0F6] px-3 py-1 text-xs font-semibold uppercase tracking-wide text-[#101D4B]">
-        Early Access
-      </p>
       <ul className="grid gap-4 sm:grid-cols-3">
         {HOME_ACTIONS.map((action) => (
           <li key={action.href}>

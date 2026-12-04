@@ -21,7 +21,14 @@ export default function BookRouter() {
   if (meeting === null) {
     return (
       <AppShell fullWidth>
-        <div className="min-h-[60vh] bg-[#F5F6F8]" data-testid="book-router-pending" />
+        <div className="min-h-[60vh] bg-[#F5F6F8]" data-testid="book-router-pending">
+          <div className="mx-auto max-w-3xl px-6 py-12">
+            <h1 className="font-display text-[34px] font-semibold leading-tight text-[#101D4B] sm:text-[40px]">Pick your seat</h1>
+            <p className="mt-3 max-w-xl text-base leading-7 text-slate-600">
+              Book a desk. Choose a time, then choose a desk on the layout.
+            </p>
+          </div>
+        </div>
       </AppShell>
     );
   }

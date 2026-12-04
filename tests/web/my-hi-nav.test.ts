@@ -24,14 +24,16 @@ describe("SayHi navigation", () => {
     expect(isMyHiPath(null)).toBe(false);
   });
 
-  it("labels the account entry SayHi in the header, account menu and mobile drawer", () => {
+  it("sends signed-in header and drawer actions to SayHi, with the menu labeled SayHi", () => {
     const shell = read("apps/web/src/components/AppShell.tsx");
     expect(shell).not.toContain('href="/account/bookings"');
     expect(shell).not.toMatch(/>\s*Bookings\s*</);
-    // Desktop header link, account menu item and mobile drawer item.
+    // Desktop header, account menu, and mobile drawer.
     expect(shell.match(/href=\{MY_HI_HREF\}/g)).toHaveLength(3);
-    expect(shell.match(/\{MY_HI_LABEL\}/g)).toHaveLength(3);
     expect(shell.match(/aria-current=\{onMyHi \? "page" : undefined\}/g)).toHaveLength(3);
+    // The account menu keeps the SayHi name. Header and drawer replace Sign up.
+    expect(shell.match(/\{MY_HI_LABEL\}/g)).toHaveLength(1);
+    expect(shell.match(/Go to your SayHi page/g)).toHaveLength(2);
     expect(shell).toContain("const onMyHi = isMyHiPath(pathname);");
     expect(shell).toContain("min-h-11");
   });

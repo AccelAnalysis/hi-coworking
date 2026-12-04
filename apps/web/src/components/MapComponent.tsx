@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { PUBLIC_MAP_LATITUDE, PUBLIC_MAP_LONGITUDE } from "@/lib/publicSite";
 
-const position: [number, number] = [36.92904282704385, -76.52067450742162];
+const position: [number, number] = [PUBLIC_MAP_LATITUDE, PUBLIC_MAP_LONGITUDE];
 const directionsUrl = `https://www.google.com/maps/dir/?api=1&destination=${position[0]},${position[1]}`;
 const defaultTileUrl = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 

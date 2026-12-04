@@ -6,7 +6,7 @@ import BookRouter from "@/app/book/BookRouter";
 import { SEATMAP_BOOKING_V2 } from "@/lib/seatMapPickerFlag";
 
 /**
- * Spaces > Book a space uses the same router as Membership > Book a seat:
+ * Spaces uses the same router as Book a desk:
  * desks open "Pick your seat"; meeting-room links keep the time-range flow.
  */
 export default function SpacesPage() {

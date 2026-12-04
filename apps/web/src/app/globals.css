@@ -10,8 +10,8 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-dm-sans), Arial, sans-serif;
   --font-display: var(--font-fraunces), Georgia, serif;
-  --font-logo: var(--font-geist-sans), Arial, sans-serif;
-  --font-mono: var(--font-geist-mono);
+  --font-logo: var(--font-dm-sans), Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 body {

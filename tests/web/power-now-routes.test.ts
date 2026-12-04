@@ -27,14 +27,17 @@ describe("Power NOW clean paths", () => {
 
     const hosting = JSON.parse(readFileSync("firebase.json", "utf8")).hosting as {
       rewrites: Array<{ source: string; destination?: string }>;
+      redirects?: Array<{ source: string; destination: string; type: number }>;
     };
-    const catchAll = hosting.rewrites.findIndex((rewrite) => rewrite.source === "**");
-    expect(catchAll).toBeGreaterThan(0);
+    expect(hosting.rewrites.some((rewrite) => rewrite.source === "**")).toBe(false);
+    expect(hosting.redirects).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ source: "/membership", destination: "/pricing", type: 301 }),
+      ]),
+    );
     for (const path of POWER_NOW_PATHS) {
-      const index = hosting.rewrites.findIndex((rewrite) => rewrite.source === `/power-now/${path}`);
-      expect(index, path).toBeGreaterThanOrEqual(0);
-      expect(index).toBeLessThan(catchAll);
-      expect(hosting.rewrites[index]).toMatchObject({ destination: "/power-now.html" });
+      const match = hosting.rewrites.find((rewrite) => rewrite.source === `/power-now/${path}`);
+      expect(match, path).toMatchObject({ destination: "/power-now.html" });
     }
   });
 

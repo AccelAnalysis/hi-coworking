@@ -17,8 +17,8 @@ describe("Membership page (CI-21, Jonathan Nov 30, 2026)", () => {
     expect(page).not.toContain("Conference Room");
   });
 
-  it("offers Book a seat with the half-day starting price", () => {
-    expect(page).toContain("Book a seat");
+  it("offers Book a desk with the half-day starting price", () => {
+    expect(page).toContain("Book a desk");
     expect(page).toContain("Half-day seating starting at {usd(SEAT_TIERS.basic.guestHalfDayCents)}");
     expect(page).toContain('href="/book"');
   });

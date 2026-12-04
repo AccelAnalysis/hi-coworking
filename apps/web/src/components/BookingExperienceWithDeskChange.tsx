@@ -816,7 +816,6 @@ export default function BookingExperienceWithDeskChange() {
     <AppShell>
       <main className="mx-auto w-full max-w-6xl px-4 py-7 sm:px-6 lg:py-11">
         <header className="max-w-3xl">
-          <p className="text-sm font-medium text-slate-500">Book a space</p>
           <h1 className="mt-2 text-3xl font-semibold tracking-tight text-slate-950 sm:text-4xl">
             Start with the space you need.
           </h1>

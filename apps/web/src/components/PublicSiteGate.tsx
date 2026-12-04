@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { Loader2 } from "lucide-react";
 import { useAuth } from "@/lib/authContext";
 import {
   subscribeToPublicSiteSettings,
@@ -83,17 +82,11 @@ export function PublicSiteGate({ children }: { children: ReactNode }) {
   const previewBypass = SAYHI_FLOW && SAYHI_PREVIEW_DEMO;
   const bypassComingSoon = previewBypass || role === "staff" || role === "admin" || role === "master";
   // Admin (siteSettings/public.comingSoonEnabled) decides whether visitors see
-  // Coming Soon. When it is off, the live site shows with the slim opening
-  // countdown banner from AppShell until the launch moment.
-  const showComingSoon = isComingSoonPubliclyActive(settings, now) && !bypassComingSoon;
-
-  if (authLoading || settingsLoading) {
-    return (
-      <div className="min-h-dvh flex items-center justify-center bg-slate-50">
-        <Loader2 className="h-7 w-7 animate-spin text-slate-400" />
-      </div>
-    );
-  }
+  // Coming Soon. The real page is the first paint, including the static HTML.
+  // Coming Soon replaces it only after Auth and siteSettings/public confirm
+  // the switch is on, so a spinner is never what crawlers or the first view see.
+  const gateReady = !authLoading && !settingsLoading;
+  const showComingSoon = gateReady && isComingSoonPubliclyActive(settings, now) && !bypassComingSoon;
 
   if (showComingSoon) {
     return (

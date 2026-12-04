@@ -232,7 +232,7 @@ export default function PricingPage() {
                 href="/book"
                 className={`inline-flex min-h-11 shrink-0 items-center justify-center rounded-full px-6 py-3 text-sm font-semibold shadow-lg transition-all ${primaryClass}`}
               >
-                Book a seat
+                Book a desk
               </Link>
             </div>
           </section>
