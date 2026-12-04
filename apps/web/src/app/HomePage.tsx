@@ -9,7 +9,6 @@ import {
   Presentation,
   UserPlus,
 } from "lucide-react";
-import { BackgroundGradients } from "@/components/BackgroundGradients";
 import { MicroCoworkingSection } from "@/components/sections/MicroCoworkingSection";
 import { SpaceFacts } from "@/components/sections/SpaceFacts";
 import { PublicSiteGate } from "@/components/PublicSiteGate";
@@ -17,49 +16,46 @@ import { useAuth } from "@/lib/authContext";
 import { MY_HI_HREF } from "@/lib/myHiNav";
 import { SAYHI_FLOW } from "@/lib/sayhiFlags";
 
-const MapComponent = dynamic(
-  () => import("@/components/MapComponent").then((m) => m.MapComponent),
-  { ssr: false, loading: () => <div className="w-full h-64 md:h-80 rounded-2xl bg-slate-100 animate-pulse" /> }
+const HomeHeroMap = dynamic(
+  () => import("@/components/home/HomeHeroMap").then((m) => m.HomeHeroMap),
+  { ssr: false },
 );
 
 export function HomePage() {
   return (
     <PublicSiteGate>
-      <AppShell>
+      <AppShell fullWidth>
         <div className="relative overflow-hidden">
-        <BackgroundGradients />
-
-        {/* Hero Section */}
-        <header className="pt-12 pb-20 md:pt-20 md:pb-32 px-6 relative z-10">
-          <div className="max-w-4xl mx-auto text-center space-y-8">
-            <h1 className="font-display text-5xl md:text-8xl font-semibold tracking-tight text-slate-900 leading-[1.1] drop-shadow-sm">
-              Big ideas.<br />
-              <span className="text-slate-400">Intimate space.</span>
-            </h1>
-            <p className="text-xl md:text-2xl text-slate-600 max-w-2xl mx-auto leading-relaxed font-light">
-              A micro-coworking space designed for focus, flexibility, and real local use—not massive floors or long contracts.
-            </p>
-            {SAYHI_FLOW ? (
-              <SayHiHomeActions />
-            ) : (
-              <>
-            <MapComponent />
-            <div className="flex flex-col sm:flex-row gap-4 justify-center pt-8">
-              <Link
-                href="/book"
-                className="group inline-flex items-center justify-center px-6 py-3 rounded-full font-medium bg-slate-900 text-white hover:bg-slate-800 shadow-xl shadow-slate-900/10 transition-all duration-300"
-              >
-                Book a desk <ArrowRight size={18} className="ml-2 group-hover:translate-x-1 transition-transform" />
-              </Link>
-              <Link
-                href="/pricing"
-                className="inline-flex items-center justify-center px-6 py-3 rounded-full font-medium bg-white/80 backdrop-blur-sm text-slate-900 border border-slate-200 hover:bg-white hover:shadow-md shadow-lg shadow-slate-200/50 transition-all duration-300"
-              >
-                View Membership
-              </Link>
+        <header className="relative h-[100dvh] min-h-[640px] w-full bg-[#eef0f6]">
+          <HomeHeroMap />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 p-4 sm:p-8">
+            <div className="pointer-events-auto max-w-3xl rounded-3xl bg-white/90 px-6 py-6 shadow-xl shadow-[#101D4B]/10 backdrop-blur-sm md:px-8 md:py-8">
+              <h1 className="font-display text-5xl font-semibold tracking-tight text-[#101D4B] leading-[1.05] md:text-7xl">
+                Big ideas.<br />
+                <span className="text-slate-400">Intimate space.</span>
+              </h1>
+              <p className="mt-4 max-w-xl text-lg text-slate-600 md:text-xl">
+                A micro-coworking space designed for focus, flexibility, and real local use—not massive floors or long contracts.
+              </p>
+              {SAYHI_FLOW ? (
+                <SayHiHomeActions />
+              ) : (
+                <div className="mt-6 flex flex-col gap-4 sm:flex-row">
+                  <Link
+                    href="/book"
+                    className="group inline-flex items-center justify-center rounded-full bg-[#101D4B] px-6 py-3 font-medium text-white hover:bg-[#3A4675]"
+                  >
+                    Book a desk <ArrowRight size={18} className="ml-2 group-hover:translate-x-1 transition-transform" />
+                  </Link>
+                  <Link
+                    href="/pricing"
+                    className="inline-flex items-center justify-center rounded-full border border-[#C5CADB] bg-white px-6 py-3 font-medium text-[#101D4B] hover:bg-[#EEF0F6]"
+                  >
+                    View Membership
+                  </Link>
+                </div>
+              )}
             </div>
-              </>
-            )}
           </div>
         </header>
 
@@ -98,7 +94,7 @@ export function HomePage() {
 const HOME_ACTIONS = [
   { href: "/pricing", label: "Join", detail: "Membership plans", icon: UserPlus },
   { href: "/book", label: "Book a desk", detail: "Pick a date and time for a desk", icon: CalendarClock },
-  { href: "/book?resource=mode-conference", label: "Book the Conference Room", detail: "Weekday 4-hour block, $249", icon: Presentation },
+  { href: "/book?resource=mode-conference", label: "Book the Conference Room", detail: "Weekday 4-hour block", icon: Presentation },
 ] as const;
 
 function HomeAccountLink() {
@@ -125,8 +121,8 @@ function HomeAccountLink() {
 
 function SayHiHomeActions() {
   return (
-    <div className="space-y-8 pt-2" data-testid="sayhi-home-actions">
-      <ul className="grid gap-4 sm:grid-cols-3">
+    <div className="pt-6" data-testid="sayhi-home-actions">
+      <ul className="grid gap-3 sm:grid-cols-3">
         {HOME_ACTIONS.map((action) => (
           <li key={action.href}>
             <Link
@@ -140,7 +136,6 @@ function SayHiHomeActions() {
           </li>
         ))}
       </ul>
-      <MapComponent />
     </div>
   );
 }
