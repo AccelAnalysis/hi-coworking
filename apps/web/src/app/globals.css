@@ -51,6 +51,8 @@ body.sayhi-brand .font-display {
 .hi-hero-pin-brand {
   display: none;
   position: absolute;
+  max-width: none !important;
+  max-height: none !important;
   pointer-events: none;
 }
 .hi-hero-pin-root.is-filled .hi-hero-pin-small {
@@ -58,6 +60,9 @@ body.sayhi-brand .font-display {
 }
 .hi-hero-pin-root.is-filled .hi-hero-pin-brand {
   display: block;
+  max-width: none !important;
+  max-height: none !important;
+  animation: hi-hero-brand-in 1800ms ease both;
 }
 .hi-hero-pin-glyph {
   transform-origin: center bottom;
@@ -117,9 +122,14 @@ body.sayhi-brand .font-display {
   45% { transform: scale(1.22); }
   100% { transform: scale(1); }
 }
+@keyframes hi-hero-brand-in {
+  from { transform: scale(0.2); }
+  to { transform: scale(1); }
+}
 @media (prefers-reduced-motion: reduce) {
   .hi-hero-pin-drop,
-  .hi-hero-pin-pulse { animation: none; }
+  .hi-hero-pin-pulse,
+  .hi-hero-pin-root.is-filled .hi-hero-pin-brand { animation: none; }
 }
 
 ::selection {

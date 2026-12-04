@@ -83,17 +83,6 @@ function countyCollection(): GeoJSON.FeatureCollection {
   };
 }
 
-/** Label only. The dot stays on the coordinate; these sit off the small Hi pin at the z13.05 drop. */
-const LABEL_SIDE: Record<string, "left" | "right"> = {
-  "Finley's General Store": "left",
-  "Billboard": "left",
-  "United States Postal Service": "left",
-  "Carrollton Volunteer Fire Department": "left",
-  "Clayton's Auto Parts": "right",
-  "Sherry Vincent - State Farm Insurance Agent": "right",
-  "24 Seven Storage": "right",
-};
-
 function landmarkElement(name: string): HTMLDivElement {
   const root = document.createElement("div");
   const glyph = document.createElement("div");
@@ -102,17 +91,98 @@ function landmarkElement(name: string): HTMLDivElement {
   const dot = document.createElement("span");
   dot.style.cssText = "display:block;width:8px;height:8px;border-radius:999px;background:#101D4B";
   const label = document.createElement("span");
+  label.className = "hi-hero-pin-label";
   label.textContent = name;
-  const side = LABEL_SIDE[name] ?? "below";
-  const place = side === "left"
-    ? "right:calc(100% + 20px);top:50%;transform:translateY(-50%);text-align:right;white-space:nowrap"
-    : side === "right"
-      ? "left:calc(100% + 20px);top:50%;transform:translateY(-50%);text-align:left;white-space:nowrap"
-      : "left:50%;top:calc(100% + 2px);transform:translateX(-50%);text-align:center;max-width:9.5rem";
-  label.style.cssText = `position:absolute;${place};padding:0;background:none;color:#101D4B;font-family:var(--font-dm-sans),DM Sans,Arial,sans-serif;font-size:11px;font-weight:600;line-height:1.25;text-shadow:0 0 2px #fff, 0 1px 2px rgba(255,255,255,.95)`;
+  label.style.cssText = "position:absolute;left:50%;top:calc(100% + 2px);transform:translateX(-50%);max-width:9.5rem;padding:0;background:none;color:#101D4B;font-family:var(--font-dm-sans),DM Sans,Arial,sans-serif;font-size:11px;font-weight:600;line-height:1.25;text-align:center;white-space:normal;text-shadow:0 0 2px #fff, 0 1px 2px rgba(255,255,255,.95)";
   glyph.append(dot, label);
   root.append(glyph);
   return root;
+}
+
+type Box = { left: number; top: number; right: number; bottom: number };
+
+function boxesHit(a: Box, b: Box) {
+  return !(a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom);
+}
+
+function outsideAmount(box: Box, bounds: Box) {
+  return Math.max(0, bounds.left - box.left)
+    + Math.max(0, bounds.top - box.top)
+    + Math.max(0, box.right - bounds.right)
+    + Math.max(0, box.bottom - bounds.bottom);
+}
+
+/** Place each name beside its own dot, inside the map, with a gap from the small Hi pin. */
+function nudgeLandmarkLabels(map: maplibregl.Map, hi: HTMLElement, markers: maplibregl.Marker[]) {
+  const mapBox = map.getContainer().getBoundingClientRect();
+  const pinEl = hi.querySelector(".hi-hero-pin-small");
+  if (!(pinEl instanceof HTMLElement)) return;
+  const pin = pinEl.getBoundingClientRect();
+  const gap = 12;
+  const pinBox = { left: pin.left - gap, top: pin.top - gap, right: pin.right + gap, bottom: pin.bottom + gap };
+  const inset = 8;
+  const bounds = {
+    left: mapBox.left + inset,
+    top: mapBox.top + inset,
+    right: mapBox.right - inset,
+    bottom: mapBox.bottom - inset,
+  };
+  const pinCx = pin.left + pin.width / 2;
+  const pinCy = pin.top + pin.height / 2;
+  const dirs: Array<[number, number]> = [
+    [1, 0], [-1, 0], [0, -1], [0, 1],
+    [1, -1], [-1, -1], [1, 1], [-1, 1],
+  ];
+  for (const marker of markers) {
+    const root = marker.getElement();
+    const label = root.querySelector(".hi-hero-pin-label");
+    if (!(label instanceof HTMLElement)) continue;
+    label.style.position = "absolute";
+    label.style.maxWidth = "9.5rem";
+    label.style.width = "max-content";
+    label.style.whiteSpace = "normal";
+    label.style.right = "auto";
+    label.style.bottom = "auto";
+    label.style.transform = "none";
+    label.style.left = "0px";
+    label.style.top = "0px";
+    const lw = label.offsetWidth;
+    const lh = label.offsetHeight;
+    const dot = root.getBoundingClientRect();
+    const awayX = Math.sign((dot.left + dot.width / 2) - pinCx) || 1;
+    const awayY = Math.sign((dot.top + dot.height / 2) - pinCy) || -1;
+    const ordered = [...dirs].sort((a, b) => (b[0] * awayX + b[1] * awayY) - (a[0] * awayX + a[1] * awayY));
+    let chosen: { left: number; top: number } | null = null;
+    let bestScore = Infinity;
+    let bestPos = { left: 10, top: 12 };
+    for (const dist of [10, 22, 36, 52, 72, 96, 128, 168]) {
+      for (const [dx, dy] of ordered) {
+        let left = 4 - lw / 2;
+        let top = 4 - lh / 2;
+        if (dx > 0) left = 8 + dist;
+        else if (dx < 0) left = -dist - lw;
+        if (dy > 0) top = 8 + dist;
+        else if (dy < 0) top = -dist - lh;
+        const rect = { left: dot.left + left, top: dot.top + top, right: dot.left + left + lw, bottom: dot.top + top + lh };
+        const outside = outsideAmount(rect, bounds);
+        const hit = boxesHit(rect, pinBox);
+        if (!hit && outside === 0) {
+          chosen = { left, top };
+          break;
+        }
+        const score = (hit ? 100000 : 0) + outside * 20 + dist;
+        if (score < bestScore) {
+          bestScore = score;
+          bestPos = { left, top };
+        }
+      }
+      if (chosen) break;
+    }
+    const pos = chosen ?? bestPos;
+    label.style.left = `${pos.left}px`;
+    label.style.top = `${pos.top}px`;
+    label.style.textAlign = pos.left < 0 ? "right" : "left";
+  }
 }
 
 /** Navy speech-bubble mark. The tail tip is the lower-left of the viewBox. */
@@ -131,7 +201,7 @@ function heroPinLayout(): { height: number; width: number; padding: MapPad } | n
   const nav = document.querySelector("nav");
   const headerBox = header.getBoundingClientRect();
   const navBottom = nav instanceof HTMLElement ? nav.getBoundingClientRect().bottom : 0;
-  const margin = 16;
+  const margin = 18;
   const visibleTop = Math.max(headerBox.top, navBottom) + margin;
   const visibleBottom = Math.min(headerBox.bottom, window.innerHeight) - margin;
   const visibleLeft = margin;
@@ -140,8 +210,10 @@ function heroPinLayout(): { height: number; width: number; padding: MapPad } | n
   if (gapH < 120 || gapW < 80) return null;
   const height = Math.round(Math.min(gapH, gapW * (MARK_H / MARK_W)));
   const width = height * (MARK_W / MARK_H);
-  const tailX = visibleLeft + TAIL_X * width;
-  const tailY = visibleBottom - (1 - TAIL_Y) * height;
+  const bubbleLeft = visibleLeft + (gapW - width) / 2;
+  const bubbleTop = visibleTop + (gapH - height) / 2;
+  const tailX = bubbleLeft + TAIL_X * width;
+  const tailY = bubbleTop + TAIL_Y * height;
   const tipX = tailX - headerBox.left;
   const tipY = tailY - headerBox.top;
   const yDelta = Math.round(2 * tipY - headerBox.height);
@@ -169,8 +241,11 @@ function setPinFilled(root: HTMLElement | null | undefined, filled: boolean) {
   const layout = heroPinLayout();
   const height = layout?.height ?? 240;
   const width = height * (MARK_W / MARK_H);
-  brand.style.height = `${height}px`;
-  brand.style.width = `${width}px`;
+  brand.style.setProperty("max-width", "none", "important");
+  brand.style.setProperty("max-height", "none", "important");
+  brand.style.setProperty("width", `${width}px`, "important");
+  brand.style.setProperty("height", `${height}px`, "important");
+  brand.style.setProperty("transform-origin", `${TAIL_X * 100}% ${TAIL_Y * 100}%`);
   // Tail sits on the bottom-center of the small pin, which is the marker anchor.
   brand.style.left = `${24 - TAIL_X * width}px`;
   brand.style.top = `${61 - TAIL_Y * height}px`;
@@ -540,8 +615,10 @@ async function runTour(
         .setLngLat([place.lng, place.lat])
         .addTo(map);
       landmarks.push(marker);
+      nudgeLandmarkLabels(map, hi, landmarks);
       await tour.sleep(680);
     }
+    nudgeLandmarkLabels(map, hi, landmarks);
     hi.querySelector("img")?.classList.add("hi-hero-pin-pulse");
     await tour.sleep(2000);
     hi.querySelector("img")?.classList.remove("hi-hero-pin-pulse");
