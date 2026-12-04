@@ -269,15 +269,14 @@ jobs:
           tests/functions/front-desk-kiosk.test.ts
           tests/functions/booking-hold-cleanup-firestore.test.ts
           tests/functions/guest-checkout-screening.journey.test.ts
-          tests/functions/sayhi-overtime-charge.test.ts
-          tests/functions/ap-access-firestore.test.ts"
+          tests/functions/sayhi-overtime-charge.test.ts"
 
       - name: Run Events v2 Firestore rules tests
         run: >-
           npx firebase emulators:exec
           --project demo-hi-coworking
           --only firestore
-          "npx vitest run tests/rules/events-v2.rules.test.ts tests/rules/front-desk-kiosk.rules.test.ts tests/rules/staff-follow-ups.rules.test.ts tests/rules/sayhi-account-details.rules.test.ts tests/rules/conference-requests.rules.test.ts tests/rules/ap-access.rules.test.ts"
+          "npx vitest run tests/rules/events-v2.rules.test.ts tests/rules/front-desk-kiosk.rules.test.ts tests/rules/staff-follow-ups.rules.test.ts tests/rules/sayhi-account-details.rules.test.ts tests/rules/conference-requests.rules.test.ts tests/rules/ap-access.rules.test.ts tests/functions/ap-access-firestore.test.ts"
 
       - name: Build production web application
         run: npm run build
