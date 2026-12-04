@@ -44,20 +44,49 @@ body.sayhi-brand .font-display {
 
 .hi-hero-pin-glyph {
   transform-origin: center bottom;
+  transition: opacity 700ms ease;
 }
+/* Drop and pulse must stay on an inner node. A transform on the marker root replaces MapLibre's placement. */
 .hi-hero-pin-drop {
   animation: hi-hero-drop 420ms ease-out both;
 }
 .hi-hero-pin-pulse {
   animation: hi-hero-pulse 900ms ease-in-out;
 }
+/* Height is the open band between the nav and the H1 card, set when the pin fills. The tip stays the anchor. */
 .hi-hero-pin-fill {
-  width: min(78vw, 72vh) !important;
-  height: auto !important;
-  transition: width 900ms ease;
+  height: var(--hi-hero-pin-max, 240px) !important;
+  width: auto !important;
+  transition: height 900ms ease, opacity 700ms ease;
+}
+.hi-hero-pin-concealed {
+  opacity: 0 !important;
 }
 .hi-hero-wordmark {
-  filter: drop-shadow(0 2px 10px rgba(16, 29, 75, 0.45));
+  filter: drop-shadow(0 2px 8px rgba(16, 29, 75, 0.35));
+}
+/* Collapsed attribution, just under the sticky nav, on the map. */
+.hi-hero-map .maplibregl-ctrl-bottom-right {
+  top: 4.75rem;
+  right: 0.75rem;
+  bottom: auto;
+  z-index: 5;
+}
+.hi-hero-map .maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show) {
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  margin: 0;
+  padding: 0;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(16, 29, 75, 0.45);
+}
+.hi-hero-map .maplibregl-ctrl-attrib.maplibregl-compact .maplibregl-ctrl-attrib-button {
+  display: block;
+  width: 24px;
+  height: 24px;
+  opacity: 1;
+  visibility: visible;
 }
 @keyframes hi-hero-drop {
   from { transform: translateY(-14px); opacity: 0; }
