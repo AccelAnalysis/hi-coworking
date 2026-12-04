@@ -26,40 +26,40 @@ export function HomePage() {
     <PublicSiteGate>
       <AppShell fullWidth>
         <div className="relative overflow-hidden">
-        <header className="relative h-[100dvh] min-h-[640px] w-full bg-[#eef0f6]">
+        <header className="relative h-[calc(100dvh-4rem)] w-full bg-[#eef0f6]">
           <div className="absolute inset-0">
             <HomeHeroMap />
           </div>
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 p-4 sm:p-8">
-            <div className="pointer-events-auto max-w-3xl rounded-3xl bg-white/90 px-6 py-6 shadow-xl shadow-[#101D4B]/10 backdrop-blur-sm md:px-8 md:py-8">
-              <h1 className="font-display text-5xl font-semibold tracking-tight text-[#101D4B] leading-[1.05] md:text-7xl">
-                Big ideas.<br />
-                <span className="text-slate-400">Intimate space.</span>
-              </h1>
-              <p className="mt-4 max-w-xl text-lg text-slate-600 md:text-xl">
-                A micro-coworking space designed for focus, flexibility, and real local use—not massive floors or long contracts.
-              </p>
-              {SAYHI_FLOW ? (
-                <SayHiHomeActions />
-              ) : (
-                <div className="mt-6 flex flex-col gap-4 sm:flex-row">
-                  <Link
-                    href="/book"
-                    className="group inline-flex items-center justify-center rounded-full bg-[#101D4B] px-6 py-3 font-medium text-white hover:bg-[#3A4675]"
-                  >
-                    Book a desk <ArrowRight size={18} className="ml-2 group-hover:translate-x-1 transition-transform" />
-                  </Link>
-                  <Link
-                    href="/pricing"
-                    className="inline-flex items-center justify-center rounded-full border border-[#C5CADB] bg-white px-6 py-3 font-medium text-[#101D4B] hover:bg-[#EEF0F6]"
-                  >
-                    View Membership
-                  </Link>
-                </div>
-              )}
-            </div>
-          </div>
         </header>
+        <section className="px-4 py-10 sm:px-8 md:py-16">
+          <div className="mx-auto max-w-3xl">
+            <h1 className="font-display text-5xl font-semibold tracking-tight text-[#101D4B] leading-[1.05] md:text-7xl">
+              Big ideas.<br />
+              <span className="text-slate-400">Intimate space.</span>
+            </h1>
+            <p className="mt-4 max-w-xl text-lg text-slate-600 md:text-xl">
+              A micro-coworking space designed for focus, flexibility, and real local use.
+            </p>
+            {SAYHI_FLOW ? (
+              <SayHiHomeActions />
+            ) : (
+              <div className="mt-6 flex flex-col gap-4 sm:flex-row">
+                <Link
+                  href="/book"
+                  className="group inline-flex items-center justify-center rounded-full bg-[#101D4B] px-6 py-3 font-medium text-white hover:bg-[#3A4675]"
+                >
+                  Book a desk <ArrowRight size={18} className="ml-2 group-hover:translate-x-1 transition-transform" />
+                </Link>
+                <Link
+                  href="/pricing"
+                  className="inline-flex items-center justify-center rounded-full border border-[#C5CADB] bg-white px-6 py-3 font-medium text-[#101D4B] hover:bg-[#EEF0F6]"
+                >
+                  View Membership
+                </Link>
+              </div>
+            )}
+          </div>
+        </section>
 
         <SpaceFacts />
 

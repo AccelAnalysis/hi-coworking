@@ -19,7 +19,7 @@ export default function AboutPage() {
           Big ideas.<br /><span className="text-slate-400">Intimate space.</span>
         </h1>
         <p className="text-xl text-slate-600 max-w-2xl mx-auto leading-relaxed font-light">
-          Hi Coworking is a micro-coworking space designed for focus, flexibility, and real local use—not massive floors or long contracts.
+          Hi Coworking is a micro-coworking space designed for focus, flexibility, and real local use.
         </p>
       </section>
 

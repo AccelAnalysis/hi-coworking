@@ -39,9 +39,9 @@ const LANDMARKS: { name: string; lng: number; lat: number }[] = [
 type LngLat = [number, number];
 type HeroCaption = "none" | "tagline" | "wordmark";
 
-const FADE_MS = 700;
-const TAGLINE_HOLD_MS = 2800;
-const WORDMARK_HOLD_MS = 1600;
+const FADE_MS = 1400;
+const TAGLINE_HOLD_MS = 5600;
+const WORDMARK_HOLD_MS = 3200;
 
 function countyCenter(): LngLat {
   let minLng = 180;
@@ -88,31 +88,33 @@ function landmarkElement(name: string): HTMLDivElement {
   const glyph = document.createElement("div");
   glyph.className = "hi-hero-pin-glyph hi-hero-pin-drop";
   const dot = document.createElement("span");
-  dot.style.cssText = "display:block;width:12px;height:12px;margin:0 auto;border-radius:999px;background:#fff;border:2px solid #101D4B;box-shadow:0 1px 3px rgba(16,29,75,.4)";
+  dot.style.cssText = "display:block;width:8px;height:8px;margin:0 auto;border-radius:999px;background:#101D4B";
   const label = document.createElement("span");
   label.textContent = name;
-  label.style.cssText = "display:block;max-width:9.5rem;margin-top:3px;padding:1px 5px;border-radius:999px;background:rgba(255,255,255,.92);color:#101D4B;font-family:var(--font-dm-sans),DM Sans,Arial,sans-serif;font-size:10px;font-weight:650;line-height:1.25;text-align:center";
+  label.style.cssText = "display:block;max-width:9.5rem;margin-top:2px;padding:0;background:none;color:#101D4B;font-family:var(--font-dm-sans),DM Sans,Arial,sans-serif;font-size:11px;font-weight:600;line-height:1.25;text-align:center;text-shadow:0 0 2px #fff, 0 1px 2px rgba(255,255,255,.95)";
   glyph.append(dot, label);
   root.append(glyph);
   return root;
 }
 
-/** Open band under the nav and above the H1 card. The pin tip is the marker anchor, so it has to sit at the bottom of that band. */
-function heroPinLayout(): { height: number; bottomPadding: number } | null {
+/** The pin tip is the marker anchor. Place it low in the visible map so the graphic can grow up through the hero without crossing the nav or the bottom edge. */
+function heroPinLayout(): { height: number; topPadding: number } | null {
   const header = document.querySelector("header");
+  if (!(header instanceof HTMLElement)) return null;
   const nav = document.querySelector("nav");
-  const card = document.querySelector("header h1")?.closest(".rounded-3xl");
-  if (!(header instanceof HTMLElement) || !(nav instanceof HTMLElement) || !(card instanceof HTMLElement)) return null;
   const headerBox = header.getBoundingClientRect();
-  const navBox = nav.getBoundingClientRect();
-  const cardBox = card.getBoundingClientRect();
-  const margin = 24;
-  const top = Math.max(navBox.bottom, headerBox.top) + margin;
-  const bottom = Math.min(cardBox.top, window.innerHeight) - margin;
-  const height = Math.round(Math.max(160, bottom - top));
-  const tipInMap = bottom - headerBox.top;
-  const bottomPadding = Math.max(0, Math.round(headerBox.height - 2 * tipInMap));
-  return { height, bottomPadding };
+  const navBottom = nav instanceof HTMLElement ? nav.getBoundingClientRect().bottom : 0;
+  const margin = 20;
+  const visibleTop = Math.max(headerBox.top, navBottom) + margin;
+  const visibleBottom = Math.min(headerBox.bottom, window.innerHeight) - margin;
+  const gap = visibleBottom - visibleTop;
+  if (gap < 120) return null;
+  const heightFromWidth = (window.innerWidth - margin * 2) * (61 / 48);
+  const height = Math.round(Math.min(gap, heightFromWidth));
+  const pinTop = visibleTop + (gap - height) / 2;
+  const tipInMap = pinTop + height - headerBox.top;
+  const topPadding = Math.round(2 * tipInMap - headerBox.height);
+  return { height, topPadding: Math.max(0, topPadding) };
 }
 
 function pinImage(root: ParentNode | null | undefined): HTMLImageElement | null {
@@ -127,16 +129,17 @@ function setPinFilled(root: ParentNode | null | undefined, filled: boolean) {
     img.classList.remove("hi-hero-pin-fill");
     return;
   }
+  const header = document.querySelector("header");
   const nav = document.querySelector("nav");
-  const card = document.querySelector("header h1")?.closest(".rounded-3xl");
-  const margin = 28;
-  let height = 240;
-  if (nav instanceof HTMLElement && card instanceof HTMLElement) {
+  const margin = 20;
+  let height = heroPinLayout()?.height ?? 240;
+  if (header instanceof HTMLElement && nav instanceof HTMLElement) {
     const tip = img.getBoundingClientRect().bottom;
     const navBottom = nav.getBoundingClientRect().bottom;
-    const cardTop = card.getBoundingClientRect().top;
-    const lowestTip = Math.min(tip, cardTop - margin);
-    height = Math.max(160, Math.round(lowestTip - navBottom - margin));
+    const mapBottom = Math.min(header.getBoundingClientRect().bottom, window.innerHeight);
+    const room = Math.min(tip, mapBottom - margin) - (navBottom + margin);
+    const fromWidth = (window.innerWidth - margin * 2) * (61 / 48);
+    height = Math.max(160, Math.round(Math.min(room, fromWidth)));
   }
   img.style.setProperty("--hi-hero-pin-max", `${height}px`);
   img.classList.add("hi-hero-pin-fill");
@@ -274,20 +277,23 @@ export function HomeHeroMap() {
 }
 
 function HeroCaptions({ caption }: { caption: HeroCaption }) {
-  const place = "pointer-events-none absolute left-1/2 top-[16%] z-20 -translate-x-1/2 transition-opacity duration-700";
+  const place = "pointer-events-none absolute left-1/2 top-[16%] z-20 -translate-x-1/2 transition-opacity duration-[1400ms]";
   return (
     <div className="pointer-events-none absolute inset-0 z-20" aria-hidden="true">
       <p
         data-testid="hero-tagline-overlay"
-        className={`${place} w-[min(92vw,40rem)] rounded-3xl bg-white/90 px-6 py-5 text-center font-display text-4xl font-semibold leading-tight text-[#101D4B] shadow-xl shadow-[#101D4B]/10 md:text-6xl ${caption === "tagline" ? "opacity-100" : "opacity-0"}`}
+        className={`${place} hi-hero-tagline text-center font-display text-5xl font-semibold leading-[1.05] tracking-tight text-[#101D4B] md:text-7xl ${caption === "tagline" ? "opacity-100" : "opacity-0"}`}
       >
-        Big ideas. Intimate space.
+        Big ideas.<br />
+        <span className="text-slate-400">Intimate space.</span>
       </p>
       <div
         data-testid="hero-wordmark-overlay"
-        className={`${place} hi-hero-wordmark ${caption === "wordmark" ? "opacity-100" : "opacity-0"}`}
+        className={`${place} ${caption === "wordmark" ? "opacity-100" : "opacity-0"}`}
       >
-        <HiLogo tone="light" size={96} withWordmark />
+        <div className="hi-hero-wordmark origin-center scale-[2.25]">
+          <HiLogo tone="light" size={32} withWordmark />
+        </div>
       </div>
     </div>
   );
@@ -303,15 +309,16 @@ type Tour = {
   setCaption: (caption: HeroCaption) => void;
 };
 
-/** Tagline on the filled pin, then the pin's Hi leaves, then the lockup, then the lockup leaves as the county zoom starts. */
+/** The filled pin is already on screen. It leaves before either overlay, so both sit on the open map. */
 async function playCloseCaptions(tour: Tour, hi: HTMLElement) {
+  setPinFilled(hi, false);
+  setPinHidden(hi, true);
+  await tour.sleep(FADE_MS);
+  if (tour.isStopped()) return;
   tour.setCaption("tagline");
   await tour.sleep(FADE_MS + TAGLINE_HOLD_MS);
   if (tour.isStopped()) return;
   tour.setCaption("none");
-  await tour.sleep(FADE_MS);
-  if (tour.isStopped()) return;
-  setPinHidden(hi, true);
   await tour.sleep(FADE_MS);
   if (tour.isStopped()) return;
   tour.setCaption("wordmark");
@@ -392,7 +399,7 @@ function mountMapLibre(node: HTMLElement, tour: Tour) {
   const hiMarker = new maplibregl.Marker({ element: hi, anchor: "bottom" }).setLngLat(HI).addTo(map);
   const landmarks: maplibregl.Marker[] = [];
 
-  const fly = (center: LngLat, zoom: number, pitch: number, bearing: number, duration: number, bottomPadding = 0) => new Promise<void>((resolve) => {
+  const fly = (center: LngLat, zoom: number, pitch: number, bearing: number, duration: number, topPadding = 0) => new Promise<void>((resolve) => {
     if (tour.isStopped()) {
       resolve();
       return;
@@ -411,7 +418,7 @@ function mountMapLibre(node: HTMLElement, tour: Tour) {
       bearing,
       duration,
       essential: true,
-      padding: { top: 0, right: 0, bottom: bottomPadding, left: 0 },
+      padding: { top: topPadding, right: 0, bottom: 0, left: 0 },
     });
     window.setTimeout(finish, duration + 500);
   });
@@ -465,7 +472,7 @@ async function runTour(
   hi: HTMLDivElement,
   hiMarker: maplibregl.Marker,
   landmarks: maplibregl.Marker[],
-  fly: (center: LngLat, zoom: number, pitch: number, bearing: number, duration: number, bottomPadding?: number) => Promise<void>,
+  fly: (center: LngLat, zoom: number, pitch: number, bearing: number, duration: number, topPadding?: number) => Promise<void>,
   tour: Tour,
 ) {
   const showRoads = (opacity: number) => {
@@ -482,31 +489,31 @@ async function runTour(
     clearLandmarks();
     showRoads(0);
     hiMarker.setLngLat(HI);
-    await fly(COUNTY, 9.15, 0, 0, 1600);
+    await fly(COUNTY, 9.15, 0, 0, 3200);
     showRoads(0.95);
-    await tour.sleep(1500);
-    await fly(HI, 13.05, 0, 0, 2200);
+    await tour.sleep(3000);
+    await fly(HI, 13.05, 0, 0, 4400);
     for (const place of LANDMARKS) {
       if (tour.isStopped()) return;
       const marker = new maplibregl.Marker({ element: landmarkElement(place.name), anchor: "bottom" })
         .setLngLat([place.lng, place.lat])
         .addTo(map);
       landmarks.push(marker);
-      await tour.sleep(340);
+      await tour.sleep(680);
     }
     hi.querySelector("img")?.classList.add("hi-hero-pin-pulse");
-    await tour.sleep(1000);
+    await tour.sleep(2000);
     hi.querySelector("img")?.classList.remove("hi-hero-pin-pulse");
     const layout = heroPinLayout();
-    const pad = layout?.bottomPadding ?? 0;
-    await fly(HI, 14.6, 60, -18, 1800, pad);
+    const pad = layout?.topPadding ?? 0;
+    await fly(HI, 14.6, 60, -18, 3600, pad);
     setPinFilled(hi, true);
-    await fly(HI, 18.6, 64, -8, 2000, pad);
+    await fly(HI, 18.6, 64, -8, 4000, pad);
     await playCloseCaptions(tour, hi);
     if (tour.isStopped()) return;
     tour.setCaption("none");
     setPinHidden(hi, false);
     setPinFilled(hi, false);
-    await fly(COUNTY, 9.15, 0, 0, 2400, 0);
+    await fly(COUNTY, 9.15, 0, 0, 4800, 0);
   }
 }

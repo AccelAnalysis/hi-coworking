@@ -44,26 +44,29 @@ body.sayhi-brand .font-display {
 
 .hi-hero-pin-glyph {
   transform-origin: center bottom;
-  transition: opacity 700ms ease;
+  transition: opacity 1400ms ease;
 }
 /* Drop and pulse must stay on an inner node. A transform on the marker root replaces MapLibre's placement. */
 .hi-hero-pin-drop {
-  animation: hi-hero-drop 420ms ease-out both;
+  animation: hi-hero-drop 840ms ease-out both;
 }
 .hi-hero-pin-pulse {
-  animation: hi-hero-pulse 900ms ease-in-out;
+  animation: hi-hero-pulse 1800ms ease-in-out;
 }
-/* Height is the open band between the nav and the H1 card, set when the pin fills. The tip stays the anchor. */
+/* Height is the open map under the nav, set when the pin fills. The tip stays the anchor. */
 .hi-hero-pin-fill {
   height: var(--hi-hero-pin-max, 240px) !important;
   width: auto !important;
-  transition: height 900ms ease, opacity 700ms ease;
+  transition: height 1800ms ease, opacity 1400ms ease;
 }
 .hi-hero-pin-concealed {
   opacity: 0 !important;
 }
+.hi-hero-tagline {
+  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.95);
+}
 .hi-hero-wordmark {
-  filter: drop-shadow(0 2px 8px rgba(16, 29, 75, 0.35));
+  filter: drop-shadow(0 1px 1px rgba(255, 255, 255, 0.9));
 }
 /* Collapsed attribution, just under the sticky nav, on the map. */
 .hi-hero-map .maplibregl-ctrl-bottom-right {
