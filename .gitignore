@@ -65,3 +65,6 @@ Thumbs.db
 # Misc
 *.tsbuildinfo
 .turbo/
+
+# Copied from maplibre-gl during apps/web prebuild. Not a source file.
+apps/web/public/vendor/maplibre-gl-worker.mjs

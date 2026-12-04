@@ -14,6 +14,9 @@ import {
 /** OpenFreeMap Light. Glyphs and tiles come from that style document. */
 export const OPENFREEMAP_LIGHT_STYLE = "https://tiles.openfreemap.org/styles/positron";
 
+/** Turbopack rewrites the library URL, so the default worker path 404s and vector tiles never draw. */
+const MAPLIBRE_WORKER_URL = "/vendor/maplibre-gl-worker.mjs";
+
 const HI: [number, number] = [PUBLIC_MAP_LONGITUDE, PUBLIC_MAP_LATITUDE];
 
 /** Far to near, north approach then the other approach. Dropped before the 3D close. */
@@ -113,12 +116,23 @@ function prefersReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-/** MapLibre's compact mode can still add the expanded class on first layout. Strip it so the control loads as the "i". */
+/** MapLibre's compact mode still opens the <details> and adds maplibregl-compact-show on first layout. Close it so the control loads as the "i". */
 function collapseAttribution(map: maplibregl.Map) {
   const attrib = map.getContainer().querySelector(".maplibregl-ctrl-attrib");
-  if (!attrib) return;
+  if (!(attrib instanceof HTMLElement)) return;
   attrib.classList.add("maplibregl-compact");
   attrib.classList.remove("maplibregl-compact-show");
+  if (attrib instanceof HTMLDetailsElement) attrib.open = false;
+  attrib.removeAttribute("open");
+}
+
+function fitMap(node: HTMLElement, map: maplibregl.Map) {
+  const parent = node.parentElement;
+  if (parent && node.clientHeight < 8 && parent.clientHeight > 0) {
+    node.style.width = `${parent.clientWidth}px`;
+    node.style.height = `${parent.clientHeight}px`;
+  }
+  map.resize();
 }
 
 export function HomeHeroMap() {
@@ -198,10 +212,11 @@ export function HomeHeroMap() {
   }, []);
 
   return (
-    <div className="absolute inset-0">
+    <div className="absolute inset-0 h-full w-full">
       <div
         ref={ref}
-        className="absolute inset-0"
+        className="h-full w-full"
+        style={{ height: "100%", width: "100%" }}
         data-testid="home-hero-map"
         role="img"
         aria-label="Map of Isle of Wight County with Hi Coworking in Carrollton"
@@ -267,6 +282,7 @@ function bindPointerPause(target: HTMLElement, tour: Tour) {
 }
 
 function mountMapLibre(node: HTMLElement, tour: Tour) {
+  maplibregl.setWorkerUrl(MAPLIBRE_WORKER_URL);
   const map = new maplibregl.Map({
     container: node,
     style: OPENFREEMAP_LIGHT_STYLE,
@@ -281,6 +297,25 @@ function mountMapLibre(node: HTMLElement, tour: Tour) {
   map.dragRotate.enable();
   map.touchZoomRotate.enable();
   tour.cleanups.push(() => map.remove());
+  const resize = () => {
+    if (tour.isStopped()) return;
+    fitMap(node, map);
+  };
+  requestAnimationFrame(() => {
+    resize();
+    requestAnimationFrame(resize);
+  });
+  const resizeObserver = new ResizeObserver(() => resize());
+  resizeObserver.observe(node);
+  if (node.parentElement) resizeObserver.observe(node.parentElement);
+  tour.cleanups.push(() => resizeObserver.disconnect());
+  const collapse = () => collapseAttribution(map);
+  collapse();
+  requestAnimationFrame(collapse);
+  for (const delay of [0, 50, 400, 1200]) {
+    const timer = window.setTimeout(collapse, delay);
+    tour.cleanups.push(() => window.clearTimeout(timer));
+  }
   bindPointerPause(node, tour);
   for (const event of ["dragstart", "zoomstart", "rotatestart", "pitchstart"] as const) {
     map.on(event, tour.hold);
@@ -289,9 +324,18 @@ function mountMapLibre(node: HTMLElement, tour: Tour) {
     map.on(event, tour.release);
   }
   map.on("load", () => {
+    resize();
     collapseAttribution(map);
-    window.setTimeout(() => collapseAttribution(map), 0);
-    window.setTimeout(() => collapseAttribution(map), 500);
+  });
+  map.on("error", (event) => {
+    if (map.loaded() || node.parentElement?.querySelector("[data-hero-map-error]")) return;
+    const message = event.error instanceof Error ? event.error.message : "";
+    if (!/webgl|style/i.test(message)) return;
+    const note = document.createElement("p");
+    note.dataset.heroMapError = "true";
+    note.className = "absolute left-4 top-24 z-[2] max-w-sm rounded-2xl bg-white/95 px-4 py-3 text-sm text-[#101D4B] shadow-lg";
+    note.textContent = `Map could not draw. ${message}`;
+    node.parentElement?.append(note);
   });
 
   const hi = hiElement();

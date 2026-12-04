@@ -27,7 +27,9 @@ export function HomePage() {
       <AppShell fullWidth>
         <div className="relative overflow-hidden">
         <header className="relative h-[100dvh] min-h-[640px] w-full bg-[#eef0f6]">
-          <HomeHeroMap />
+          <div className="absolute inset-0">
+            <HomeHeroMap />
+          </div>
           <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 p-4 sm:p-8">
             <div className="pointer-events-auto max-w-3xl rounded-3xl bg-white/90 px-6 py-6 shadow-xl shadow-[#101D4B]/10 backdrop-blur-sm md:px-8 md:py-8">
               <h1 className="font-display text-5xl font-semibold tracking-tight text-[#101D4B] leading-[1.05] md:text-7xl">
