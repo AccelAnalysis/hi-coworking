@@ -108,6 +108,8 @@ export { leadsAdmin_listIntake, leadsAdmin_setIntakeNotes } from "./leadAdmin";
 export { intake_onNewLead } from "./leadAlertTriggers";
 export const stripe_createCheckoutSession = legacy.stripe_createCheckoutSession;
 export const stripe_webhook = legacy.stripe_webhook;
+export const apAccess_consent = legacy.apAccess_consent;
+export const apAccess_sync = legacy.apAccess_sync;
 export const members_createBillingPortalSession = legacy.members_createBillingPortalSession;
 export const qb_createCheckout = legacy.qb_createCheckout;
 export { admin_markPaymentStatus } from "./adminPaymentLegacyGuard";

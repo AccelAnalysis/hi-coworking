@@ -1904,8 +1904,11 @@ export interface MembershipTierDef {
   extraHourlyRateCents: number;
   /** Booking window: max days ahead */
   bookingWindowDays: number;
-  /** Bundles Accel Procurement Founders access. */
-  includesFoundersAccess?: boolean;
+  /**
+   * Bundles Accel Procurement Growth (3 Dec 2026: every new membership; the member shares their details with
+   * Accel Analysis on My Hi to set it up).
+   */
+  includesApGrowth?: boolean;
   
   /** Included credits per month */
   includedCreditsPerMonth: number;
@@ -1941,7 +1944,7 @@ export const MEMBERSHIP_TIERS: MembershipTierDef[] = [
     overageDiscountPercent: 0,
     extraHourlyRateCents: 1750,
     bookingWindowDays: 14,
-    includesFoundersAccess: true,
+    includesApGrowth: true,
     includedCreditsPerMonth: 3,
     limits: {
       rfxActivePosts: 0,
@@ -1954,7 +1957,7 @@ export const MEMBERSHIP_TIERS: MembershipTierDef[] = [
     features: [
       "Book any open seat at guest rates, half-day from $29",
       "Half-day and full-day desk caps apply automatically",
-      "Accel Procurement Founders access included",
+      "Accel Procurement Growth included",
       "Book up to 14 days ahead",
       "No mail service (mail plan coming soon)",
     ],
@@ -1973,6 +1976,7 @@ export const MEMBERSHIP_TIERS: MembershipTierDef[] = [
     overageDiscountPercent: 20,
     extraHourlyRateCents: 1400,
     bookingWindowDays: 90,
+    includesApGrowth: true,
     includedCreditsPerMonth: 10,
     limits: {
       rfxActivePosts: 2,
@@ -1986,6 +1990,7 @@ export const MEMBERSHIP_TIERS: MembershipTierDef[] = [
       "36 desk hours/month on Basic and Window sit-stand seats",
       "20% off extra hours and Equipped seats",
       "Extra time capped at the half-day and day price",
+      "Accel Procurement Growth included",
       "Book up to 90 days ahead",
     ],
   },
@@ -2003,6 +2008,7 @@ export const MEMBERSHIP_TIERS: MembershipTierDef[] = [
     overageDiscountPercent: 30,
     extraHourlyRateCents: 1225,
     bookingWindowDays: 90,
+    includesApGrowth: true,
     includedCreditsPerMonth: 25,
     limits: {
       rfxActivePosts: 5,
@@ -2016,6 +2022,7 @@ export const MEMBERSHIP_TIERS: MembershipTierDef[] = [
       "54 desk hours/month on every seat tier",
       "30% off extra hours",
       "Extra time capped at the half-day and day price",
+      "Accel Procurement Growth included",
       "Book up to 90 days ahead",
     ],
   },

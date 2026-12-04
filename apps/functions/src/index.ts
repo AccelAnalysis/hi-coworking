@@ -801,6 +801,9 @@ export const stripe_createCheckoutSession = onCall(
  * Must be configured as the webhook endpoint in the Stripe Dashboard.
  * URL: https://<region>-<project>.cloudfunctions.net/stripe_webhook
  */
+// Accel Procurement access for new members (consent on My Hi, signed requests, no email).
+export { apAccess_consent, apAccess_sync } from "./apAccess/functions";
+
 export const stripe_webhook = onRequest(
   { secrets: [stripeSecretKey, stripeWebhookSecret, intuitClientId, intuitClientSecret, resendApiKey], cors: false },
   async (req, res) => {

@@ -63,10 +63,10 @@ export function planHighlights(tier: MembershipTier): string[] {
     lines.push("Wi-Fi and shared amenities when you work from the space");
   } else {
     lines.push(`Book any open desk at guest rates, from ${money(tier.extraHourlyRateCents)}/hr. Half-day and full-day caps apply automatically`);
-    lines.push("Accel Procurement Founders access is included with your plan");
     lines.push("Wi-Fi and shared amenities whenever you book a desk");
   }
   lines.push(`Book up to ${tier.bookingWindowDays} days ahead`);
+  lines.push("Accel Procurement Growth is included. To set it up, open My Hi and choose to share your details with Accel Analysis");
   return lines;
 }
 

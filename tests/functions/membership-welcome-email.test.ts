@@ -120,7 +120,8 @@ describe("membership welcome email copy", () => {
     expect(copy.subject).toContain("SayHi Connect");
     expect(copy.text).toContain("($69/month)");
     expect(copy.text).toContain("Book any open desk at guest rates, from $17.50/hr");
-    expect(copy.text).toContain("Accel Procurement Founders access is included");
+    expect(copy.text).toContain("Accel Procurement Growth is included");
+    expect(copy.text).not.toContain("Founders");
     expect(copy.text).not.toMatch(/hours included/i);
     expect(copy.text).not.toMatch(/included hours/i);
     expect(copy.text).not.toMatch(/Virtual Office|Virtual Plus/);
