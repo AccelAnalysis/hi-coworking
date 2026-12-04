@@ -42,6 +42,23 @@ body.sayhi-brand .font-display {
   font-weight: 600;
 }
 
+.hi-hero-pin-root {
+  transition: opacity 1400ms ease;
+}
+.hi-hero-pin-root.hi-hero-pin-concealed {
+  opacity: 0;
+}
+.hi-hero-pin-brand {
+  display: none;
+  position: absolute;
+  pointer-events: none;
+}
+.hi-hero-pin-root.is-filled .hi-hero-pin-small {
+  visibility: hidden;
+}
+.hi-hero-pin-root.is-filled .hi-hero-pin-brand {
+  display: block;
+}
 .hi-hero-pin-glyph {
   transform-origin: center bottom;
   transition: opacity 1400ms ease;

@@ -83,82 +83,120 @@ function countyCollection(): GeoJSON.FeatureCollection {
   };
 }
 
+/** Label only. The dot stays on the coordinate; these sit off the small Hi pin at the z13.05 drop. */
+const LABEL_SIDE: Record<string, "left" | "right"> = {
+  "Finley's General Store": "left",
+  "Billboard": "left",
+  "United States Postal Service": "left",
+  "Carrollton Volunteer Fire Department": "left",
+  "Clayton's Auto Parts": "right",
+  "Sherry Vincent - State Farm Insurance Agent": "right",
+  "24 Seven Storage": "right",
+};
+
 function landmarkElement(name: string): HTMLDivElement {
   const root = document.createElement("div");
   const glyph = document.createElement("div");
   glyph.className = "hi-hero-pin-glyph hi-hero-pin-drop";
+  glyph.style.position = "relative";
   const dot = document.createElement("span");
-  dot.style.cssText = "display:block;width:8px;height:8px;margin:0 auto;border-radius:999px;background:#101D4B";
+  dot.style.cssText = "display:block;width:8px;height:8px;border-radius:999px;background:#101D4B";
   const label = document.createElement("span");
   label.textContent = name;
-  label.style.cssText = "display:block;max-width:9.5rem;margin-top:2px;padding:0;background:none;color:#101D4B;font-family:var(--font-dm-sans),DM Sans,Arial,sans-serif;font-size:11px;font-weight:600;line-height:1.25;text-align:center;text-shadow:0 0 2px #fff, 0 1px 2px rgba(255,255,255,.95)";
+  const side = LABEL_SIDE[name] ?? "below";
+  const place = side === "left"
+    ? "right:calc(100% + 20px);top:50%;transform:translateY(-50%);text-align:right;white-space:nowrap"
+    : side === "right"
+      ? "left:calc(100% + 20px);top:50%;transform:translateY(-50%);text-align:left;white-space:nowrap"
+      : "left:50%;top:calc(100% + 2px);transform:translateX(-50%);text-align:center;max-width:9.5rem";
+  label.style.cssText = `position:absolute;${place};padding:0;background:none;color:#101D4B;font-family:var(--font-dm-sans),DM Sans,Arial,sans-serif;font-size:11px;font-weight:600;line-height:1.25;text-shadow:0 0 2px #fff, 0 1px 2px rgba(255,255,255,.95)`;
   glyph.append(dot, label);
   root.append(glyph);
   return root;
 }
 
-/** The pin tip is the marker anchor. Place it low in the visible map so the graphic can grow up through the hero without crossing the nav or the bottom edge. */
-function heroPinLayout(): { height: number; topPadding: number } | null {
+/** Navy speech-bubble mark. The tail tip is the lower-left of the viewBox. */
+const MARK_W = 866;
+const MARK_H = 834;
+const TAIL_X = 8.22 / MARK_W;
+const TAIL_Y = 830.43 / MARK_H;
+
+type MapPad = { top: number; right: number; bottom: number; left: number };
+const NO_PAD: MapPad = { top: 0, right: 0, bottom: 0, left: 0 };
+
+/** Fit the whole bubble, tail included, in the map under the nav. The camera focal point is the tail. */
+function heroPinLayout(): { height: number; width: number; padding: MapPad } | null {
   const header = document.querySelector("header");
   if (!(header instanceof HTMLElement)) return null;
   const nav = document.querySelector("nav");
   const headerBox = header.getBoundingClientRect();
   const navBottom = nav instanceof HTMLElement ? nav.getBoundingClientRect().bottom : 0;
-  const margin = 20;
+  const margin = 16;
   const visibleTop = Math.max(headerBox.top, navBottom) + margin;
   const visibleBottom = Math.min(headerBox.bottom, window.innerHeight) - margin;
-  const gap = visibleBottom - visibleTop;
-  if (gap < 120) return null;
-  const heightFromWidth = (window.innerWidth - margin * 2) * (61 / 48);
-  const height = Math.round(Math.min(gap, heightFromWidth));
-  const pinTop = visibleTop + (gap - height) / 2;
-  const tipInMap = pinTop + height - headerBox.top;
-  const topPadding = Math.round(2 * tipInMap - headerBox.height);
-  return { height, topPadding: Math.max(0, topPadding) };
+  const visibleLeft = margin;
+  const gapH = visibleBottom - visibleTop;
+  const gapW = window.innerWidth - margin * 2;
+  if (gapH < 120 || gapW < 80) return null;
+  const height = Math.round(Math.min(gapH, gapW * (MARK_H / MARK_W)));
+  const width = height * (MARK_W / MARK_H);
+  const tailX = visibleLeft + TAIL_X * width;
+  const tailY = visibleBottom - (1 - TAIL_Y) * height;
+  const tipX = tailX - headerBox.left;
+  const tipY = tailY - headerBox.top;
+  const yDelta = Math.round(2 * tipY - headerBox.height);
+  const xDelta = Math.round(2 * tipX - headerBox.width);
+  return {
+    height,
+    width,
+    padding: {
+      top: Math.max(0, yDelta),
+      bottom: Math.max(0, -yDelta),
+      left: Math.max(0, xDelta),
+      right: Math.max(0, -xDelta),
+    },
+  };
 }
 
-function pinImage(root: ParentNode | null | undefined): HTMLImageElement | null {
-  const img = root?.querySelector("img");
-  return img instanceof HTMLImageElement ? img : null;
-}
-
-function setPinFilled(root: ParentNode | null | undefined, filled: boolean) {
-  const img = pinImage(root);
-  if (!img) return;
+function setPinFilled(root: HTMLElement | null | undefined, filled: boolean) {
+  if (!root) return;
+  const brand = root.querySelector(".hi-hero-pin-brand");
+  if (!(brand instanceof HTMLImageElement)) return;
   if (!filled) {
-    img.classList.remove("hi-hero-pin-fill");
+    root.classList.remove("is-filled");
     return;
   }
-  const header = document.querySelector("header");
-  const nav = document.querySelector("nav");
-  const margin = 20;
-  let height = heroPinLayout()?.height ?? 240;
-  if (header instanceof HTMLElement && nav instanceof HTMLElement) {
-    const tip = img.getBoundingClientRect().bottom;
-    const navBottom = nav.getBoundingClientRect().bottom;
-    const mapBottom = Math.min(header.getBoundingClientRect().bottom, window.innerHeight);
-    const room = Math.min(tip, mapBottom - margin) - (navBottom + margin);
-    const fromWidth = (window.innerWidth - margin * 2) * (61 / 48);
-    height = Math.max(160, Math.round(Math.min(room, fromWidth)));
-  }
-  img.style.setProperty("--hi-hero-pin-max", `${height}px`);
-  img.classList.add("hi-hero-pin-fill");
+  const layout = heroPinLayout();
+  const height = layout?.height ?? 240;
+  const width = height * (MARK_W / MARK_H);
+  brand.style.height = `${height}px`;
+  brand.style.width = `${width}px`;
+  // Tail sits on the bottom-center of the small pin, which is the marker anchor.
+  brand.style.left = `${24 - TAIL_X * width}px`;
+  brand.style.top = `${61 - TAIL_Y * height}px`;
+  root.classList.add("is-filled");
 }
 
-function setPinHidden(root: ParentNode | null | undefined, hidden: boolean) {
-  pinImage(root)?.classList.toggle("hi-hero-pin-concealed", hidden);
+function setPinHidden(root: HTMLElement | null | undefined, hidden: boolean) {
+  root?.classList.toggle("hi-hero-pin-concealed", hidden);
 }
 
 function hiElement(): HTMLDivElement {
   const root = document.createElement("div");
-  const glyph = document.createElement("img");
-  glyph.src = "/images/hi_map_marker.svg";
-  glyph.alt = "";
-  glyph.width = 48;
-  glyph.height = 61;
-  glyph.className = "hi-hero-pin-glyph";
-  glyph.draggable = false;
-  root.append(glyph);
+  root.className = "hi-hero-pin-root";
+  const small = document.createElement("img");
+  small.src = "/images/hi_map_marker.svg";
+  small.alt = "";
+  small.width = 48;
+  small.height = 61;
+  small.className = "hi-hero-pin-glyph hi-hero-pin-small";
+  small.draggable = false;
+  const brand = document.createElement("img");
+  brand.src = "/brand/hi-coworking/hi-coworking-mark.svg";
+  brand.alt = "";
+  brand.className = "hi-hero-pin-brand";
+  brand.draggable = false;
+  root.append(small, brand);
   return root;
 }
 
@@ -402,7 +440,7 @@ function mountMapLibre(node: HTMLElement, tour: Tour) {
   const hiMarker = new maplibregl.Marker({ element: hi, anchor: "bottom" }).setLngLat(HI).addTo(map);
   const landmarks: maplibregl.Marker[] = [];
 
-  const fly = (center: LngLat, zoom: number, pitch: number, bearing: number, duration: number, topPadding = 0) => new Promise<void>((resolve) => {
+  const fly = (center: LngLat, zoom: number, pitch: number, bearing: number, duration: number, padding: MapPad = NO_PAD) => new Promise<void>((resolve) => {
     if (tour.isStopped()) {
       resolve();
       return;
@@ -421,7 +459,7 @@ function mountMapLibre(node: HTMLElement, tour: Tour) {
       bearing,
       duration,
       essential: true,
-      padding: { top: topPadding, right: 0, bottom: 0, left: 0 },
+      padding,
     });
     window.setTimeout(finish, duration + 500);
   });
@@ -475,7 +513,7 @@ async function runTour(
   hi: HTMLDivElement,
   hiMarker: maplibregl.Marker,
   landmarks: maplibregl.Marker[],
-  fly: (center: LngLat, zoom: number, pitch: number, bearing: number, duration: number, topPadding?: number) => Promise<void>,
+  fly: (center: LngLat, zoom: number, pitch: number, bearing: number, duration: number, padding?: MapPad) => Promise<void>,
   tour: Tour,
 ) {
   const showRoads = (opacity: number) => {
@@ -498,7 +536,7 @@ async function runTour(
     await fly(HI, 13.05, 0, 0, 4400);
     for (const place of LANDMARKS) {
       if (tour.isStopped()) return;
-      const marker = new maplibregl.Marker({ element: landmarkElement(place.name), anchor: "bottom" })
+      const marker = new maplibregl.Marker({ element: landmarkElement(place.name), anchor: "center" })
         .setLngLat([place.lng, place.lat])
         .addTo(map);
       landmarks.push(marker);
@@ -509,7 +547,7 @@ async function runTour(
     hi.querySelector("img")?.classList.remove("hi-hero-pin-pulse");
     clearLandmarks();
     const layout = heroPinLayout();
-    const pad = layout?.topPadding ?? 0;
+    const pad = layout?.padding ?? NO_PAD;
     await fly(HI, 14.6, 60, -18, 3600, pad);
     setPinFilled(hi, true);
     await fly(HI, 18.6, 64, -8, 4000, pad);
@@ -517,6 +555,6 @@ async function runTour(
     await playCloseCaptions(tour, hi);
     if (tour.isStopped()) return;
     setPinHidden(hi, false);
-    await fly(COUNTY, 9.15, 0, 0, 4800, 0);
+    await fly(COUNTY, 9.15, 0, 0, 4800);
   }
 }
