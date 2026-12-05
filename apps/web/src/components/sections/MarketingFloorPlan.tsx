@@ -3,40 +3,45 @@
 import { useMemo } from "react";
 import {
   DEFAULT_SEAT_MAP_TIER_LOOKS,
+  PRIVATE_OFFICE_RESOURCE_ID,
   rearrangedSeatMapLayout,
   type SeatMapElement,
   type SeatMapLayoutDoc,
 } from "@hi/shared";
 import { SeatMapCanvas } from "@/components/seatmap/SeatMapCanvas";
+import { useResourceOffering } from "@/lib/resourceOffering";
 
 /**
  * The rearranged Nov 30 layout, drawn from the built-in data. The private
- * office is not a booking target here; the staff pod stays staff-only.
+ * office label follows the Admin offering switch. The staff pod stays staff-only.
  */
-function marketingLayout(): SeatMapLayoutDoc {
+function marketingLayout(officeOffered: boolean): SeatMapLayoutDoc {
   const layout = rearrangedSeatMapLayout();
+  const label = officeOffered ? "Private Meeting Office" : "Coming soon";
   const elements: SeatMapElement[] = layout.elements.map((item) => {
     if (item.id !== "private-office") return item;
-    return { ...item, resourceId: undefined, code: undefined, label: "Coming soon" };
+    return { ...item, resourceId: undefined, code: undefined, label };
   });
   elements.push({
     id: "private-office-soon",
     kind: "label",
     x: 746,
     y: 148,
-    w: 140,
+    w: officeOffered ? 188 : 140,
     h: 24,
     rotation: 0,
     variant: "pill",
-    label: "Coming soon",
+    label,
   });
   return { ...layout, elements };
 }
 
 export function MarketingFloorPlan() {
-  const layout = useMemo(() => marketingLayout(), []);
+  const { isOffered } = useResourceOffering();
+  const officeOffered = isOffered(PRIVATE_OFFICE_RESOURCE_ID);
+  const layout = useMemo(() => marketingLayout(officeOffered), [officeOffered]);
   return (
-    <section className="mx-auto max-w-[1360px] px-4 pt-8 sm:px-6" aria-labelledby="layout-heading" data-testid="marketing-floor-plan">
+    <section className="mx-auto max-w-[1360px] px-4 pt-8 sm:px-6" aria-labelledby="layout-heading" data-testid="marketing-floor-plan" data-office-label={officeOffered ? "Private Meeting Office" : "Coming soon"}>
       <h2 id="layout-heading" className="font-display text-3xl font-semibold tracking-tight text-[#101D4B]">
         The layout
       </h2>

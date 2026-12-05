@@ -409,8 +409,8 @@ function officeHourOpen(schedule: DaySchedule | null, dateValue: string, start: 
 
 export default function BookingExperienceWithDeskChange() {
   const { user, loading: authLoading } = useAuth();
-  const { isOffered } = useResourceOffering();
-  const officeOffered = isOffered(PRIVATE_OFFICE_RESOURCE_ID);
+  const { isOffered, loaded: offeringLoaded } = useResourceOffering();
+  const officeOffered = offeringLoaded && isOffered(PRIVATE_OFFICE_RESOURCE_ID);
   const todayAtFacility = useMemo(() => facilityDateValue(), []);
   const requestedStartRef = useRef<string | null>(null);
   const requestedDurationRef = useRef<number | null>(null);
@@ -572,6 +572,11 @@ export default function BookingExperienceWithDeskChange() {
   // Meeting room: one Date / Start / End picker, like desks. Windows come from
   // shared config (weekday daytime books instantly; evenings and weekends are
   // by request); prices come from the server quote or slot list.
+  useEffect(() => {
+    if (!offeringLoaded || officeOffered || meetingSpaceId !== "private-office") return;
+    setMeetingSpaceId("mode-conference");
+  }, [offeringLoaded, officeOffered, meetingSpaceId]);
+
   const officeBooking = intent === "MEETING" && meetingSpaceId === "private-office";
   const afterHours = useAfterHoursConferenceSlots(dateValue, hydrated && intent === "MEETING" && !officeBooking);
   const loadingMeetingTimes = intent === "MEETING" && !officeBooking && (loadingSchedule || afterHours.loading || afterHours.date !== dateValue);
@@ -940,7 +945,7 @@ export default function BookingExperienceWithDeskChange() {
               onClick={() => chooseIntent("MEETING")}
               className={`flex min-h-28 items-start gap-4 rounded-2xl border p-5 text-left transition ${
                 intent === "MEETING"
-                  ? "border-slate-950 bg-slate-950 text-white"
+                  ? "border-[#101D4B] bg-[#101D4B] text-white"
                   : "border-slate-200 bg-white text-slate-950 hover:border-slate-400"
               }`}
             >
@@ -976,7 +981,7 @@ export default function BookingExperienceWithDeskChange() {
                 <fieldset className="mt-5" data-testid="meeting-space-picker" data-office-offered={officeOffered ? "yes" : "no"}>
                   <legend className="text-sm font-medium text-[#101D4B]">Space</legend>
                   <div className="mt-2 grid gap-3 sm:grid-cols-2">
-                    {MEETING_SPACES.map((space) => {
+                    {MEETING_SPACES.filter((space) => officeOffered || space.id !== "private-office").map((space) => {
                       const selected = meetingSpaceId === space.id;
                       return (
                         <button

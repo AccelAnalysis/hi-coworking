@@ -56,7 +56,7 @@ export function HomeHeroMap() {
       center: HI,
       zoom: 11,
       attributionControl: false,
-      scrollZoom: !coarse,
+      scrollZoom: false,
       dragPan: !coarse,
       dragRotate: false,
       pitchWithRotate: false,
@@ -67,7 +67,8 @@ export function HomeHeroMap() {
       cooperativeGestures: false,
     });
     node.dataset.dragPan = coarse ? "off" : "on";
-    node.dataset.scrollZoom = coarse ? "off" : "on";
+    node.dataset.scrollZoom = "off";
+    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
     const canvas = map.getCanvas();
     canvas.style.touchAction = "pan-y";
     node.style.touchAction = "pan-y";
