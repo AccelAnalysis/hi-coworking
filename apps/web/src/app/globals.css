@@ -64,8 +64,9 @@ body.sayhi-brand .font-display {
   position: absolute;
   z-index: 2;
   display: block;
+  max-width: 9em;
   padding: 3px 8px;
-  border-radius: 999px;
+  border-radius: 12px;
   border: 1px solid rgba(255, 255, 255, 0.9);
   background-color: #ffffff;
   color: #101D4B;
@@ -73,7 +74,7 @@ body.sayhi-brand .font-display {
   font-size: 12px;
   font-weight: 600;
   line-height: 1.25;
-  white-space: nowrap;
+  text-align: center;
   pointer-events: none;
   box-shadow: 0 6px 16px rgba(16, 29, 75, 0.16);
 }

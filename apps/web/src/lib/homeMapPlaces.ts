@@ -78,9 +78,10 @@ export const CARROLLTON_PIN_ZOOM = 11.2;
 
 /** Flat Hi close-up, then a pitched stop about half a zoom closer (scale ×1.5). */
 export const HI_ZOOM = 16.3;
-export const HI_3D_ZOOM = 16.9;
+/** Close enough to read the block, wide enough for Bubba, 24 Seven, and Dollar General. */
+export const HI_3D_ZOOM = 14.15;
 export const HI_3D_PITCH = 58;
-export const HI_3D_BEARING = -28;
+export const HI_3D_BEARING = -42;
 
 export const HOME_MAP_STOPS = ["county", "carrollton", "hi", "hi3d"] as const;
 export type HomeMapStop = (typeof HOME_MAP_STOPS)[number];
@@ -118,117 +119,127 @@ export type ScreenPoint = {
 
 export type PlacedCallout = {
   id: string;
-  anchorX: number;
-  anchorY: number;
-  pinX: number;
-  pinY: number;
+  /** Screen point of the pin tip. Always the true coordinate. */
+  x: number;
+  y: number;
   labelX: number;
   labelY: number;
   labelW: number;
   labelH: number;
+  /** False when the pin itself is outside the tile. */
+  visible: boolean;
 };
 
 const PIN_W = 22;
 const PIN_H = 30;
 const LABEL_GAP = 8;
-
-function distance(a: { x: number; y: number }, b: { x: number; y: number }): number {
-  return Math.hypot(a.x - b.x, a.y - b.y);
-}
+const EDGE = 4;
 
 function overlaps(
   a: { x: number; y: number; w: number; h: number },
   b: { x: number; y: number; w: number; h: number },
-  gap = 6,
+  gap = 4,
 ): boolean {
   return a.x < b.x + b.w + gap && a.x + a.w + gap > b.x && a.y < b.y + b.h + gap && a.y + a.h + gap > b.y;
 }
 
-function pinBox(x: number, y: number) {
+function pinHead(x: number, y: number) {
   return { x: x - PIN_W / 2, y: y - PIN_H, w: PIN_W, h: PIN_H };
 }
 
-function hiBox(hi: { x: number; y: number }) {
-  return { x: hi.x - 18, y: hi.y - 46, w: 36, h: 46 };
+function hiArea(hi: { x: number; y: number }) {
+  return { x: hi.x - 20, y: hi.y - 48, w: 40, h: 50 };
+}
+
+function pinOnScreen(x: number, y: number, frame: { width: number; height: number }): boolean {
+  return x >= EDGE && x <= frame.width - EDGE && y >= PIN_H && y <= frame.height - EDGE;
 }
 
 /**
- * Keep every landmark. Group 1 names sit to the left of the pin and Group 2
- * names sit to the right. A pin that would cover Hi (24 Seven is only about
- * 116 m away) moves off on a leader instead of being hidden.
+ * Pins stay on their coordinates. Group 1 names sit to the left and Group 2
+ * names sit to the right. Collisions move a label up or down on that side.
+ * A label flips inward only when its side would clip the tile.
  */
 export function placeLandmarkCallouts(
   points: readonly ScreenPoint[],
   hi: { x: number; y: number },
   frame: { width: number; height: number },
 ): PlacedCallout[] {
-  const hiArea = hiBox(hi);
-  const placed: PlacedCallout[] = [];
-  const ordered = [...points].sort((a, b) => distance(b, hi) - distance(a, hi));
+  const blocked = hiArea(hi);
+  const control = { x: 0, y: Math.max(0, frame.height - 78), w: 68, h: 78 };
+  const drafts: { point: ScreenPoint; labelX: number; labelY: number }[] = [];
+  const visible = points.filter((point) => pinOnScreen(point.x, point.y, frame));
+  const ordered = [...visible].sort((a, b) => a.y - b.y || a.x - b.x);
 
   for (const point of ordered) {
-    const dir = point.id === "24-seven-storage"
-      ? { x: 1, y: 0.42 }
-      : point.group === 1
-        ? { x: -0.35, y: -1 }
-        : { x: 0.85, y: 0.55 };
-    const len = Math.hypot(dir.x, dir.y) || 1;
-    const ux = dir.x / len;
-    const uy = dir.y / len;
-    let pinX = point.x;
-    let pinY = point.y;
-    const minPush = point.id === "24-seven-storage" && distance(point, hi) < 88 ? 76 : 0;
-    const blocked = () => overlaps(pinBox(pinX, pinY), hiArea, 10)
-      || placed.some((other) => overlaps(pinBox(pinX, pinY), pinBox(other.pinX, other.pinY), 8));
-    let step = minPush;
-    if (step > 0) {
-      pinX = point.x + ux * step;
-      pinY = point.y + uy * step;
-    }
-    while (blocked() && step < 160) {
-      step += 4;
-      pinX = point.x + ux * step;
-      pinY = point.y + uy * step;
+    const extra = point.id === "24-seven-storage" ? 28 : 0;
+    const onLeft = point.group === 1;
+    let x = onLeft
+      ? point.x - PIN_W / 2 - LABEL_GAP - point.labelW
+      : point.x + PIN_W / 2 + LABEL_GAP + extra;
+    if (x < EDGE) x = EDGE;
+    if (x + point.labelW > frame.width - EDGE) x = frame.width - point.labelW - EDGE;
+    const center = x + point.labelW / 2;
+    const wrongSide = onLeft ? center > point.x : center < point.x;
+    if (wrongSide) {
+      x = onLeft
+        ? point.x + PIN_W / 2 + LABEL_GAP
+        : point.x - PIN_W / 2 - LABEL_GAP - point.labelW;
+      x = Math.min(Math.max(EDGE, x), frame.width - point.labelW - EDGE);
     }
 
-    const w = point.labelW;
-    const h = point.labelH;
-    const preferLeft = point.group === 1;
-    const candidates: { x: number; y: number }[] = [];
-    const baseY = pinY - PIN_H * 0.55 - h / 2;
-    for (const left of preferLeft ? [true, false] : [false, true]) {
-      const x = left ? pinX - PIN_W / 2 - LABEL_GAP - w : pinX + PIN_W / 2 + LABEL_GAP;
-      candidates.push({ x, y: baseY });
-      for (let n = 1; n <= 18; n += 1) {
-        candidates.push({ x, y: baseY - n * 12 });
-        candidates.push({ x, y: baseY + n * 12 });
+    let y = point.y - PIN_H * 0.62 - point.labelH / 2;
+    y = Math.min(Math.max(EDGE, y), frame.height - point.labelH - EDGE);
+
+    const hits = (yy: number) => {
+      const box = { x, y: yy, w: point.labelW, h: point.labelH };
+      if (yy < EDGE || yy + point.labelH > frame.height - EDGE) return true;
+      if (overlaps(box, blocked, 8)) return true;
+      if (overlaps(box, control, 4)) return true;
+      if (overlaps(box, pinHead(point.x, point.y), 2)) return true;
+      return drafts.some((other) => overlaps(box, {
+        x: other.labelX,
+        y: other.labelY,
+        w: other.point.labelW,
+        h: other.point.labelH,
+      }, 6) || overlaps(box, pinHead(other.point.x, other.point.y), 2));
+    };
+
+    if (hits(y)) {
+      for (let step = 1; step <= 36 && hits(y); step += 1) {
+        const down = y + step * 6;
+        const up = y - step * 6;
+        if (!hits(down)) y = down;
+        else if (!hits(up)) y = up;
       }
     }
 
-    const control = { x: 0, y: frame.height - 80, w: 68, h: 80 };
-    const chosen = candidates.find((spot) => {
-      const label = { x: spot.x, y: spot.y, w, h };
-      if (spot.x < 4 || spot.y < 4 || spot.x + w > frame.width - 4 || spot.y + h > frame.height - 4) return false;
-      if (overlaps(label, hiArea, 8)) return false;
-      if (overlaps(label, control, 4)) return false;
-      if (overlaps(label, pinBox(pinX, pinY), 2)) return false;
-      if (placed.some((other) => overlaps(label, { x: other.labelX, y: other.labelY, w: other.labelW, h: other.labelH }, 6))) return false;
-      if (placed.some((other) => overlaps(label, pinBox(other.pinX, other.pinY), 4))) return false;
-      return true;
-    }) ?? candidates[0];
-
-    placed.push({
-      id: point.id,
-      anchorX: point.x,
-      anchorY: point.y,
-      pinX,
-      pinY,
-      labelX: chosen.x,
-      labelY: chosen.y,
-      labelW: w,
-      labelH: h,
-    });
+    drafts.push({ point, labelX: x, labelY: y });
   }
 
-  return placed;
+  return points.map((point) => {
+    const found = drafts.find((item) => item.point.id === point.id);
+    if (!found) {
+      return {
+        id: point.id,
+        x: point.x,
+        y: point.y,
+        labelX: point.x,
+        labelY: point.y,
+        labelW: point.labelW,
+        labelH: point.labelH,
+        visible: false,
+      };
+    }
+    return {
+      id: point.id,
+      x: point.x,
+      y: point.y,
+      labelX: found.labelX,
+      labelY: found.labelY,
+      labelW: point.labelW,
+      labelH: point.labelH,
+      visible: true,
+    };
+  });
 }

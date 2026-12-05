@@ -71,38 +71,15 @@ function landmarkMarker(place: (typeof HOME_MAP_LANDMARKS)[number]): {
   root: HTMLDivElement;
   button: HTMLButtonElement;
   label: HTMLSpanElement;
-  leader: SVGLineElement;
 } {
   const root = document.createElement("div");
   root.className = "home-landmark";
   root.dataset.place = place.id;
   root.dataset.group = String(place.group);
-  root.style.position = "absolute";
   root.style.width = "0";
   root.style.height = "0";
   root.style.overflow = "visible";
   root.style.zIndex = "1";
-
-  const leaderSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  leaderSvg.setAttribute("class", "home-landmark-leader");
-  leaderSvg.style.position = "absolute";
-  leaderSvg.style.left = "0";
-  leaderSvg.style.top = "0";
-  leaderSvg.style.overflow = "visible";
-  leaderSvg.style.pointerEvents = "none";
-  const leader = document.createElementNS("http://www.w3.org/2000/svg", "line");
-  leader.setAttribute("x1", "0");
-  leader.setAttribute("y1", "0");
-  leader.setAttribute("stroke", "#101D4B");
-  leader.setAttribute("stroke-width", "1.25");
-  leaderSvg.appendChild(leader);
-  const dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-  dot.setAttribute("cx", "0");
-  dot.setAttribute("cy", "0");
-  dot.setAttribute("r", "2.4");
-  dot.setAttribute("fill", "#101D4B");
-  leaderSvg.appendChild(dot);
-  root.appendChild(leaderSvg);
 
   const button = document.createElement("button");
   button.type = "button";
@@ -111,6 +88,8 @@ function landmarkMarker(place: (typeof HOME_MAP_LANDMARKS)[number]): {
   button.dataset.group = String(place.group);
   button.setAttribute("aria-label", place.ariaLabel);
   button.style.position = "absolute";
+  button.style.left = "-11px";
+  button.style.top = "-30px";
   button.style.width = "22px";
   button.style.height = "30px";
   button.style.padding = "0";
@@ -124,13 +103,16 @@ function landmarkMarker(place: (typeof HOME_MAP_LANDMARKS)[number]): {
   label.textContent = place.name;
   root.appendChild(button);
   root.appendChild(label);
-  return { root, button, label, leader };
+  return { root, button, label };
 }
 
 function framePadding(): maplibregl.PaddingOptions {
-  // Bottom-left keeps the +/- control off the basemap "Hampton" label.
-  return { top: 16, right: 16, bottom: 54, left: 52 };
+  // Side room keeps names inside the tile. Bottom-left keeps +/- off "Hampton".
+  return { top: 40, right: 112, bottom: 64, left: 124 };
 }
+
+/** Look up Carrollton Boulevard so Bubba, 24 Seven, and Dollar General stay in the pitched frame. */
+const HI_3D_CENTER: [number, number] = [-76.5206, 36.9272];
 
 function easeInOut(t: number): number {
   return t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
@@ -196,7 +178,7 @@ export function HomeHeroMap() {
     const hiMarker = new maplibregl.Marker({ element: pinElement(), anchor: "bottom" }).setLngLat(HI).addTo(map);
     const landmarks = HOME_MAP_LANDMARKS.map((place) => {
       const parts = landmarkMarker(place);
-      const marker = new maplibregl.Marker({ element: parts.root, anchor: "center" }).setLngLat([place.lng, place.lat]).addTo(map);
+      const marker = new maplibregl.Marker({ element: parts.root, anchor: "bottom" }).setLngLat([place.lng, place.lat]).addTo(map);
       return { place, ...parts, marker };
     });
 
@@ -219,20 +201,28 @@ export function HomeHeroMap() {
 
     function layoutPins() {
       if (!map.isStyleLoaded()) return;
-      const hiPx = map.project(HI);
       const zoom = map.getZoom();
+      container.dataset.zoom = zoom.toFixed(2);
+      container.dataset.pitch = String(Math.round(map.getPitch()));
       const show = reduced() || (pinsWanted && zoom >= CARROLLTON_PIN_ZOOM);
+      if (!show) {
+        for (const item of landmarks) {
+          item.root.style.visibility = "hidden";
+          item.root.style.pointerEvents = "none";
+          item.button.tabIndex = -1;
+        }
+        return;
+      }
+      const hiPx = map.project(HI);
       const points = landmarks.map((item) => {
         const projected = map.project([item.place.lng, item.place.lat]);
-        const width = Math.max(72, item.label.offsetWidth || 96);
-        const height = Math.max(22, item.label.offsetHeight || 24);
         return {
           id: item.place.id,
           x: projected.x,
           y: projected.y,
           group: item.place.group,
-          labelW: width,
-          labelH: height,
+          labelW: Math.max(72, item.label.offsetWidth || 96),
+          labelH: Math.max(22, item.label.offsetHeight || 24),
         };
       });
       const placed = new Map(placeLandmarkCallouts(points, hiPx, {
@@ -241,20 +231,13 @@ export function HomeHeroMap() {
       }).map((item) => [item.id, item]));
       for (const item of landmarks) {
         const spot = placed.get(item.place.id);
-        item.root.style.visibility = show && spot ? "visible" : "hidden";
-        item.root.style.pointerEvents = show ? "auto" : "none";
-        item.button.tabIndex = show ? 0 : -1;
-        if (!spot) continue;
-        const dx = spot.pinX - spot.anchorX;
-        const dy = spot.pinY - spot.anchorY;
-        item.button.style.left = `${dx - 11}px`;
-        item.button.style.top = `${dy - 30}px`;
-        item.label.style.left = `${spot.labelX - spot.anchorX}px`;
-        item.label.style.top = `${spot.labelY - spot.anchorY}px`;
-        item.leader.setAttribute("x2", String(dx));
-        item.leader.setAttribute("y2", String(dy));
-        const leaderSvg = item.leader.parentElement as SVGSVGElement | null;
-        if (leaderSvg) leaderSvg.style.visibility = Math.hypot(dx, dy) > 8 ? "visible" : "hidden";
+        const on = Boolean(spot?.visible);
+        item.root.style.visibility = on ? "visible" : "hidden";
+        item.root.style.pointerEvents = on ? "auto" : "none";
+        item.button.tabIndex = on ? 0 : -1;
+        if (!spot?.visible) continue;
+        item.label.style.left = `${spot.labelX - spot.x}px`;
+        item.label.style.top = `${spot.labelY - spot.y}px`;
       }
     }
 
@@ -277,7 +260,7 @@ export function HomeHeroMap() {
           map.easeTo({ center: HI, zoom: HI_ZOOM, pitch: 0, bearing: 0, duration, easing: easeInOut, essential: false });
         } else {
           map.easeTo({
-            center: HI,
+            center: HI_3D_CENTER,
             zoom: HI_3D_ZOOM,
             pitch: HI_3D_PITCH,
             bearing: HI_3D_BEARING,
@@ -327,8 +310,8 @@ export function HomeHeroMap() {
       pinsWanted = true;
       container.dataset.motion = "static";
       container.dataset.paused = "no";
-      map.fitBounds(carrolltonBounds, { padding: framePadding(), pitch: 0, bearing: 0, animate: false, duration: 0 });
-      layoutPins();
+      map.fitBounds(carrolltonBounds, { padding: framePadding(), pitch: 0, bearing: 0, animate: false, duration: 0, essential: true });
+      map.once("idle", () => layoutPins());
     }
 
     function startLoop() {
@@ -430,6 +413,7 @@ export function HomeHeroMap() {
       if (!interacting) startLoop();
     };
     document.addEventListener("visibilitychange", onVisibility);
+    document.fonts?.ready.then(() => layoutPins()).catch(() => undefined);
     const onMotion = () => {
       if (reduced()) showStatic();
       else startLoop();
