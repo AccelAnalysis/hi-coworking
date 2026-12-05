@@ -128,7 +128,7 @@ export default function PricingPage() {
                     }`}
                   >
                     {isPopular && (
-                      <span className="absolute -top-3 left-1/2 -translate-x-1/2 text-xs font-semibold text-white bg-[#101D4B] px-3 py-1 rounded-full shadow-lg shadow-[#101D4B]/20 uppercase tracking-wider">
+                      <span className="absolute -top-3 left-1/2 w-max -translate-x-1/2 whitespace-nowrap text-center text-[11px] font-semibold leading-none text-white bg-[#101D4B] px-3 py-1.5 rounded-full shadow-lg shadow-[#101D4B]/20 uppercase tracking-wide md:text-xs md:tracking-wider">
                         Best for regular use
                       </span>
                     )}

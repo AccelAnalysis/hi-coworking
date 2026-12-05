@@ -1,4 +1,5 @@
 import { createHmac } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   AP_CONSENT_TEXT,
@@ -71,20 +72,24 @@ describe("Accel Procurement access: what is sent", () => {
 });
 
 describe("My Hi card", () => {
-  it("uses the same consent wording and version as the server", () => {
-    expect(view.AP_CONSENT_VERSION).toBe(AP_CONSENT_VERSION);
-    expect(view.AP_CONSENT_TEXT).toBe(AP_CONSENT_TEXT);
-    expect(view.AP_CONSENT_TEXT).toContain("Accel Analysis");
-  });
-  it("shows the offer, then progress, then the next step", () => {
-    expect(view.apAccessCardState({ membershipActive: true, apAccess: { status: "eligible" } }).kind).toBe("offer");
-    expect(view.apAccessCardState({ membershipActive: true, apAccess: { status: "shared" } }).kind).toBe("pending");
-    expect(view.apAccessCardState({ membershipActive: true, apAccess: { status: "shared", apStatus: "granted" } }).kind).toBe("ready");
-    expect(view.apAccessCardState({ membershipActive: true, apAccess: { status: "shared", apStatus: "existing_account" } }).kind).toBe("existing");
+  it("stays hidden for every member, including eligible and shared access", () => {
+    expect(view.apAccessCardState({ membershipActive: true, apAccess: { status: "eligible" } }).kind).toBe("hidden");
+    expect(view.apAccessCardState({ membershipActive: true, apAccess: { status: "shared" } }).kind).toBe("hidden");
+    expect(view.apAccessCardState({ membershipActive: true, apAccess: { status: "shared", apStatus: "granted" } }).kind).toBe("hidden");
+    expect(view.apAccessCardState({ membershipActive: true, apAccess: { status: "shared", apStatus: "existing_account" } }).kind).toBe("hidden");
     expect(view.apAccessCardState({ membershipActive: false, apAccess: { status: "eligible" } }).kind).toBe("hidden");
     expect(view.apAccessCardState({ membershipActive: true }).kind).toBe("hidden");
   });
-  it("never calls it just Accel", () => {
-    for (const line of Object.values(view.AP_ACCESS_COPY)) expect(line).not.toMatch(/\bAccel\b(?! (Procurement|Analysis))/);
+  it("does not ship the inclusion or consent copy to members", () => {
+    const card = readFileSync("apps/web/src/components/sayhi/ApAccessCard.tsx", "utf8");
+    const viewSource = readFileSync("apps/web/src/lib/apAccessView.ts", "utf8");
+    const myHi = readFileSync("apps/web/src/app/account/bookings/page.tsx", "utf8");
+    for (const source of [card, viewSource, myHi]) {
+      expect(source).not.toContain("Accel Procurement Growth is included");
+      expect(source).not.toContain("Open Accel Procurement");
+    }
+    expect(myHi).not.toContain("ApAccessCard");
+    expect("AP_ACCESS_COPY" in view).toBe(false);
+    expect("AP_CONSENT_TEXT" in view).toBe(false);
   });
 });
