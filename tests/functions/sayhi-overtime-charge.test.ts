@@ -240,8 +240,8 @@ describe("SayHi extra-time charge, end to end on the emulator", () => {
       uid, role: "member", membershipStatus: "active", plan: "coworking",
       stripeSubscriptionId: "sub_test_member", stripeCustomerId: "cus_member",
     });
-    // 36 h plan, 35.75 h used: 15 included minutes left.
-    await db().collection("membershipUsage").doc(`${uid}_${monthKey}`).set({ uid, monthKey, usedHours: 35.75, reservations: {} });
+    // 20 h plan, 19.75 h used: 15 included minutes left.
+    await db().collection("membershipUsage").doc(`${uid}_${monthKey}`).set({ uid, monthKey, usedHours: 19.75, reservations: {} });
     const open = {
       uid, status: "open", allowanceSource: "booking", bookingIds: [],
       bookedWindow: { start: bookedEnd - 120 * MIN, end: bookedEnd }, checkInAt: bookedEnd - 120 * MIN,
@@ -259,7 +259,7 @@ describe("SayHi extra-time charge, end to end on the emulator", () => {
       overtimeChargedMinutes: 30, overtimeCents: 700, overtimeCharge: { method: "member_default_payment_method" },
     });
     const usage = (await db().collection("membershipUsage").doc(`${uid}_${monthKey}`).get()).data();
-    expect(usage?.usedHours).toBe(36);
+    expect(usage?.usedHours).toBe(20);
   });
 
   it("flag off: nothing is charged or written", async () => {

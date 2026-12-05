@@ -657,7 +657,7 @@ describe("booking journey", () => {
     );
 
     expect(quote.membershipName).toBe("Coworking Member");
-    expect(quote.includedHoursRemaining).toBe(34);
+    expect(quote.includedHoursRemaining).toBe(18);
     expect(quote.includedHoursApplied).toBe(3);
     expect(quote.billableHours).toBe(0);
     expect(quote.totalCents).toBe(0);
