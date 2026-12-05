@@ -3,6 +3,7 @@ import * as admin from "firebase-admin";
 import {
   CONFERENCE_ROOM_SLOT_HOURS,
   CONFERENCE_ROOM_SLOT_PRICE_CENTS,
+  PRIVATE_OFFICE_HOURLY_RATE_CENTS,
   CONFERENCE_SLOT_MESSAGE,
   DESK_SEAT_TIERS,
   GUEST_BOOKING_WINDOW_DAYS,
@@ -68,7 +69,7 @@ export const RESOURCE_CONFIG: Record<string, {
   [PRIVATE_OFFICE_RESOURCE_ID]: {
     name: "Private Office",
     type: "ROOM",
-    guestRateHourlyCents: 3900,
+    guestRateHourlyCents: PRIVATE_OFFICE_HOURLY_RATE_CENTS,
     exclusiveGroupId: "private_office",
     blocksResourceIds: ["seat-1", "mode-conference"],
   },
@@ -557,8 +558,29 @@ export function priceChoice(
   choice: BookingChoice,
   start: number,
   end: number,
-  options: { membershipTier?: MembershipTier; includedHoursRemaining?: number; pricingResourceId?: string } = {},
+  options: { membershipTier?: MembershipTier; includedHoursRemaining?: number; pricingResourceId?: string; hourlyOffice?: boolean } = {},
 ): ChoicePricing {
+  if (isPrivateOfficeResource(choice.resourceId) && options.hourlyOffice) {
+    const hours = (end - start) / 3_600_000;
+    const startMinutes = localMinutes(start);
+    const endMinutes = localMinutes(end) || 24 * 60;
+    const wholeHours = Number.isInteger(hours) && hours >= 1 && hours <= 9
+      && startMinutes >= 8 * 60 && endMinutes <= 17 * 60
+      && startMinutes % 60 === 0 && endMinutes % 60 === 0;
+    if (!wholeHours) {
+      throw new HttpsError("invalid-argument", "The Private Meeting Office books in whole hours from 8:00 AM to 5:00 PM.");
+    }
+    return {
+      membershipName: null,
+      includedHoursRemaining: 0,
+      includedHoursApplied: 0,
+      billableHours: hours,
+      hourlyRateCents: PRIVATE_OFFICE_HOURLY_RATE_CENTS,
+      subtotalCents: hours * PRIVATE_OFFICE_HOURLY_RATE_CENTS,
+      dailyCapApplied: false,
+      capApplied: null,
+    };
+  }
   if (isPrivateOfficeResource(choice.resourceId) || choice.resourceType === "ROOM") {
     const priced = pricePrivateOffice((end - start) / 3_600_000);
     return {
@@ -617,7 +639,8 @@ export function checkoutLineLabel(quote: BookingQuote) {
     const cap = quote.capApplied === "half_day"
       ? " (half-day price)"
       : quote.capApplied === "day" ? " (day price)" : "";
-    return `Private Office · ${hours}${cap}`;
+    const name = quote.capApplied ? "Private Office" : "Private Meeting Office";
+    return `${name} · ${hours}${cap}`;
   }
   const cap = quote.capApplied === "half_day"
     ? " (half-day price)"
@@ -636,6 +659,7 @@ export async function quoteForChoice(
    * planned for earlier days of the same multi-day quote.
    */
   seatMap?: { pricingResourceId?: string; reservedHoursAhead?: number },
+  billing?: { hourlyOffice?: boolean },
 ): Promise<BookingQuote> {
   validateWindow(start, end);
   await enforceBookingHorizon(start, uid);
@@ -667,6 +691,7 @@ export async function quoteForChoice(
     membershipTier,
     includedHoursRemaining,
     pricingResourceId: seatMap?.pricingResourceId,
+    hourlyOffice: billing?.hourlyOffice,
   });
   const subtotalCents = pricing.subtotalCents;
 

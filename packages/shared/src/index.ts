@@ -2042,8 +2042,8 @@ export function getMembershipTierByPriceId(priceId: string): MembershipTierDef |
 // Seat guest rates follow SEAT_TIERS in seatCatalog.ts (D1–D2 Basic,
 // D3–D4 Window, D5–D6 Equipped). The conference room is a flat weekday slot;
 // its hourly figure is the $249 slot spread over 4 hours. The private office
-// is a room: $39/hr, mutually exclusive with D1 (and therefore with weekday
-// conference setup, which blocks D1–D6).
+// is a room: $39/hr, capacity 1. Booking it leaves D1 unsold and blocks the
+// conference room, which uses the same six-person occupancy.
 
 export const RESOURCE_CATALOG: Record<string, Resource> = {
   "seat-1": { id: "seat-1", name: "Seat 1", type: "SEAT", exclusiveGroupId: "main_space", capacity: 1, guestRateHourly: 17.5, blocksResourceIds: ["private-office"] },

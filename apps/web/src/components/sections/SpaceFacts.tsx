@@ -1,11 +1,10 @@
 const FACTS = [
   { label: "Hours", value: "Monday–Friday, 8 AM–5 PM" },
-  { label: "Internet", value: "High-speed Internet" },
   { label: "Address", value: "15373 Carrollton Blvd, Carrollton, VA 23314" },
   { label: "Phone", value: "757-236-0651" },
 ] as const;
 
-/** Hours, internet, address, and phone. Prices stay on Membership. */
+/** Hours, address, and phone. Prices stay on Membership. */
 export function SpaceFacts() {
   return (
     <section className="px-6 py-16 md:px-12 md:py-24" aria-labelledby="space-facts-heading">

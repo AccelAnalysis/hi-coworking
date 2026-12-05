@@ -503,9 +503,9 @@ export default function SeatMapBookingV2({ preface = null }: { preface?: ReactNo
         <div className="mx-auto max-w-[1360px] px-4 pb-32 pt-8 sm:px-6 lg:pb-12">
           <h1 className="font-display text-[34px] font-semibold leading-tight text-[#101D4B] sm:text-[40px]">Pick your seat</h1>
           <p className="mt-1.5 text-[15px] text-slate-600">
-            Booking the meeting room for an evening or a Saturday?{" "}
+            Book for Meetings?{" "}
             <a href="/book?resource=mode-conference" className="font-medium text-[#101D4B] underline decoration-[#101D4B]/30 underline-offset-2 hover:decoration-[#101D4B]" data-testid="meeting-room-link">
-              Choose a time
+              Conference Room or Private Meeting Office
             </a>
           </p>
           {layoutPreview ? (

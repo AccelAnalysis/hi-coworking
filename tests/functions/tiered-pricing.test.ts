@@ -404,6 +404,16 @@ describe("private office pricing and conflicts", () => {
     expect(shared.pricePrivateOffice(9).capApplied).toBe("day");
   });
 
+  it("prices a meeting-path office stay at $39 per whole hour with no half-day cap", () => {
+    expect(priceChoice(office, at(8), at(11), { hourlyOffice: true })).toMatchObject({
+      subtotalCents: 11700,
+      hourlyRateCents: 3900,
+      capApplied: null,
+      billableHours: 3,
+    });
+    expect(() => priceChoice(office, at(8), at(12, 30), { hourlyOffice: true })).toThrow(/whole hours/);
+  });
+
   it("prices the office at guest room rates even for members and Plus", () => {
     expect(priceChoice(office, at(8), at(9))).toMatchObject({ subtotalCents: 3900, includedHoursApplied: 0, capApplied: null });
     expect(priceChoice(office, at(8), at(12))).toMatchObject({ subtotalCents: 9900, capApplied: "half_day", includedHoursApplied: 0 });

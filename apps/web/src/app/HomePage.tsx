@@ -26,11 +26,6 @@ export function HomePage() {
     <PublicSiteGate>
       <AppShell fullWidth>
         <div className="relative overflow-hidden">
-        <header className="relative h-[calc(100dvh-4rem)] w-full bg-[#eef0f6]">
-          <div className="absolute inset-0">
-            <HomeHeroMap />
-          </div>
-        </header>
         <section className="px-4 py-10 sm:px-8 md:py-16">
           <div className="mx-auto max-w-3xl">
             <h1 className="font-display text-5xl font-semibold tracking-tight text-[#101D4B] leading-[1.05] md:text-7xl">
@@ -58,6 +53,9 @@ export function HomePage() {
                 </Link>
               </div>
             )}
+            <div className="mt-8">
+              <HomeHeroMap />
+            </div>
           </div>
         </section>
 
@@ -68,18 +66,9 @@ export function HomePage() {
         {/* CTA */}
         <section className="py-20 md:py-32 px-6 md:px-12 max-w-7xl mx-auto">
           <div className="bg-[#EEF0F6]/50 backdrop-blur-md rounded-2xl p-8 md:p-12 text-center max-w-4xl mx-auto border border-[#C5CADB] shadow-xl shadow-slate-200/50">
-            <h2 className="font-display text-2xl md:text-3xl font-semibold text-[#101D4B] mb-4">Ready to find your workspace?</h2>
-            <p className="text-[#101D4B] mb-8 max-w-2xl mx-auto">
-              Hi Coworking is an intimate workspace—built intentionally for the way work actually happens. Join today or explore our spaces.
-            </p>
+            <h2 className="font-display text-2xl md:text-3xl font-semibold text-[#101D4B] mb-8">Ready to find your workspace?</h2>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
               <HomeAccountLink />
-              <Link
-                href="/spaces"
-                className="inline-flex items-center justify-center px-6 py-3 rounded-full font-medium bg-white/80 backdrop-blur-sm text-[#101D4B] border border-[#C5CADB] hover:bg-white hover:shadow-md transition-all duration-300"
-              >
-                Explore Spaces
-              </Link>
             </div>
           </div>
         </section>
@@ -96,7 +85,7 @@ export function HomePage() {
 const HOME_ACTIONS = [
   { href: "/pricing", label: "Join", detail: "Membership plans", icon: UserPlus },
   { href: "/book", label: "Book a desk", detail: "Pick a date and time for a desk", icon: CalendarClock },
-  { href: "/book?resource=mode-conference", label: "Book the Conference Room", detail: "Weekday 4-hour block", icon: Presentation },
+  { href: "/book?resource=mode-conference", label: "Book for Meetings", detail: "Conference Room or Private Meeting Office", icon: Presentation },
 ] as const;
 
 function HomeAccountLink() {
@@ -116,7 +105,7 @@ function HomeAccountLink() {
       href="/pricing"
       className="inline-flex items-center justify-center px-6 py-3 rounded-full font-medium bg-[#101D4B] hover:bg-[#3A4675] text-white border-transparent shadow-lg shadow-[#101D4B]/20 transition-all duration-300"
     >
-      Create an Account
+      Join
     </Link>
   );
 }

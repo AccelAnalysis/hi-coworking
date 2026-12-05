@@ -449,10 +449,13 @@ export function accessibleSeatName(resourceId: string): string {
 /** Bookable right-hand private office — a ROOM, not a hot desk. */
 export const PRIVATE_OFFICE_RESOURCE_ID = "private-office";
 export const PRIVATE_OFFICE_BLOCKED_SEAT_ID = "seat-1";
+/** Approved Private Office rate. Whole hours only. Checkout uses inline price_data, not a Stripe Price. */
+export const PRIVATE_OFFICE_HOURLY_RATE_CENTS = 3900;
+
 export const PRIVATE_OFFICE_RATES = {
   name: "Private Office",
   shortLabel: "Right-hand room",
-  guestHourlyCents: 3900,
+  guestHourlyCents: PRIVATE_OFFICE_HOURLY_RATE_CENTS,
   guestHalfDayCents: 9900,
   guestDayCents: 14900,
 } as const;

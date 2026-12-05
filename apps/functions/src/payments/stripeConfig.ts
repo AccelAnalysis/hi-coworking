@@ -218,10 +218,13 @@ export const CONFERENCE_SLOT_MESSAGE =
 // MIRROR of packages/shared/src/seatCatalog.ts → PRIVATE_OFFICE_*.
 
 export const PRIVATE_OFFICE_RESOURCE_ID = "private-office";
+/** Approved Private Office rate. Whole hours only. Checkout uses inline price_data, not a Stripe Price. */
+export const PRIVATE_OFFICE_HOURLY_RATE_CENTS = 3900;
+
 export const PRIVATE_OFFICE_RATES = {
   name: "Private Office",
   shortLabel: "Right-hand room",
-  guestHourlyCents: 3900,
+  guestHourlyCents: PRIVATE_OFFICE_HOURLY_RATE_CENTS,
   guestHalfDayCents: 9900,
   guestDayCents: 14900,
 } as const;

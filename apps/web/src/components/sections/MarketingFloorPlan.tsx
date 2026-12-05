@@ -40,7 +40,7 @@ export function MarketingFloorPlan() {
       <h2 id="layout-heading" className="font-display text-3xl font-semibold tracking-tight text-[#101D4B]">
         The layout
       </h2>
-      <p className="mt-2 text-base text-slate-600">Monday–Friday, 8 AM–5 PM. High-speed Internet.</p>
+      <p className="mt-2 text-base text-slate-600">Monday–Friday, 8 AM–5 PM.</p>
       <div className="mt-6 overflow-hidden rounded-2xl border border-[#C5CADB] bg-white">
         <SeatMapCanvas
           layout={layout}
