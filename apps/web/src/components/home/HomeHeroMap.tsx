@@ -108,7 +108,7 @@ function landmarkMarker(place: (typeof HOME_MAP_LANDMARKS)[number], index: numbe
   const label = document.createElement("span");
   label.className = "home-landmark-label";
   label.textContent = place.name;
-  label.style.transitionDelay = `${index * 80 + 80}ms`;
+  label.style.animationDelay = `${index * 80 + 80}ms`;
   motion.style.transitionDelay = `${index * 80}ms`;
   motion.append(button, label);
   root.appendChild(motion);

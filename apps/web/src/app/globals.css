@@ -78,9 +78,14 @@ body.sayhi-brand .font-display {
   transition: transform 450ms ease-out;
 }
 
+/* Fade-in only. Fade-out follows the wrapper so the label does not snap to 0. */
+@keyframes home-landmark-label-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
 .hi-map-tile .home-landmark.is-shown .home-landmark-label {
-  opacity: 1;
-  transition: opacity 450ms ease-out;
+  animation: home-landmark-label-in 450ms ease-out both;
 }
 
 .hi-map-tile .home-landmark-pin svg {
@@ -104,7 +109,7 @@ body.sayhi-brand .font-display {
   font-weight: 600;
   line-height: 1.25;
   white-space: nowrap;
-  opacity: 0;
+  opacity: 1;
   pointer-events: none;
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.85);
   box-shadow: 0 8px 18px rgba(16, 29, 75, 0.16);
@@ -136,6 +141,9 @@ body.sayhi-brand .font-display {
   }
   .hi-map-tile .home-landmark.is-shown .home-landmark-pin {
     transform: none;
+  }
+  .hi-map-tile .home-landmark.is-shown .home-landmark-label {
+    animation: none;
   }
 }
 

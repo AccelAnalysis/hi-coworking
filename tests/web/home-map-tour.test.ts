@@ -188,6 +188,11 @@ describe("home map camera", () => {
     expect(css).toContain("rgba(214, 220, 238, 0.4)");
     expect(css).toContain("inset 0 1px 0 rgba(255, 255, 255, 0.7)");
     expect(css).toContain("background-color: #ffffff");
+    expect(css).toContain("animation: home-landmark-label-in 450ms ease-out both");
+    expect(css).toContain("@keyframes home-landmark-label-in");
+    expect(css).toMatch(/\.home-landmark-label \{[^}]*opacity: 1;/);
+    expect(mapSource).toContain("animationDelay");
+    expect(css).toMatch(/prefers-reduced-motion: reduce[\s\S]*\.is-shown \.home-landmark-label \{\s*animation: none;/);
     const home = readFileSync("apps/web/src/app/HomePage.tsx", "utf8");
     expect(home).toContain("max-w-7xl");
     expect(home).toContain("lg:grid-cols-2");
