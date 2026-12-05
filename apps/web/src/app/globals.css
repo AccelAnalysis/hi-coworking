@@ -48,6 +48,18 @@ body.sayhi-brand .font-display {
   touch-action: pan-y;
 }
 
+/* +/- sits bottom-left so it does not cover the basemap Hampton label. */
+.hi-map-tile .maplibregl-ctrl-bottom-left {
+  margin: 0 0 8px 8px;
+}
+
+.hi-map-tile .home-landmark-pin svg {
+  display: block;
+  width: 22px;
+  height: 30px;
+  max-width: none;
+}
+
 ::selection {
   background-color: #a7f3d0; /* emerald-200 */
   color: #064e3b; /* emerald-900 */
