@@ -76,10 +76,10 @@ export const HOME_MAP_LANDMARKS: readonly HomeMapPlace[] = [
 /** Landmark pins stay hidden until the camera has closed in on Carrollton. */
 export const CARROLLTON_PIN_ZOOM = 11.2;
 
-/** Flat Hi close-up, then a pitched stop about half a zoom closer (scale ×1.5). */
+/** Desktop Hi close-up. Phone uses fitBounds and reads the zoom back. */
 export const HI_ZOOM = 16.3;
-/** Close enough to read the block, wide enough for Bubba, 24 Seven, and Dollar General. */
-export const HI_3D_ZOOM = 14.15;
+/** Pitched view is 1.5× the Hi stop's scale, so the camera tightens instead of pulling back. */
+export const HI_3D_ZOOM_DELTA = Math.log2(1.5);
 export const HI_3D_PITCH = 58;
 export const HI_3D_BEARING = -42;
 

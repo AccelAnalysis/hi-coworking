@@ -9,7 +9,7 @@ import {
   carrolltonPadding,
   HI_3D_BEARING,
   HI_3D_PITCH,
-  HI_3D_ZOOM,
+  HI_3D_ZOOM_DELTA,
   HI_MAP_PLACE,
   HI_ZOOM,
   HOME_MAP_LANDMARKS,
@@ -68,8 +68,9 @@ function pinElement(): HTMLImageElement {
   return img;
 }
 
-function landmarkMarker(place: (typeof HOME_MAP_LANDMARKS)[number]): {
+function landmarkMarker(place: (typeof HOME_MAP_LANDMARKS)[number], index: number): {
   root: HTMLDivElement;
+  motion: HTMLDivElement;
   button: HTMLButtonElement;
   label: HTMLSpanElement;
 } {
@@ -81,6 +82,10 @@ function landmarkMarker(place: (typeof HOME_MAP_LANDMARKS)[number]): {
   root.style.height = "0";
   root.style.overflow = "visible";
   root.style.zIndex = "1";
+  root.style.visibility = "hidden";
+
+  const motion = document.createElement("div");
+  motion.className = "home-landmark-motion";
 
   const button = document.createElement("button");
   button.type = "button";
@@ -97,23 +102,23 @@ function landmarkMarker(place: (typeof HOME_MAP_LANDMARKS)[number]): {
   button.style.border = "0";
   button.style.background = "transparent";
   button.style.cursor = "pointer";
+  button.style.transitionDelay = `${index * 80}ms`;
   button.innerHTML = TEARDROP;
 
   const label = document.createElement("span");
   label.className = "home-landmark-label";
   label.textContent = place.name;
-  root.appendChild(button);
-  root.appendChild(label);
-  return { root, button, label };
+  label.style.transitionDelay = `${index * 80 + 80}ms`;
+  motion.style.transitionDelay = `${index * 80}ms`;
+  motion.append(button, label);
+  root.appendChild(motion);
+  return { root, motion, button, label };
 }
 
 function countyPadding(): maplibregl.PaddingOptions {
   // Bottom-left keeps the +/- control off the basemap "Hampton" label.
   return { top: 16, right: 16, bottom: 54, left: 52 };
 }
-
-/** Look up Carrollton Boulevard so Bubba, 24 Seven, and Dollar General stay in the pitched frame. */
-const HI_3D_CENTER: [number, number] = [-76.5206, 36.9272];
 
 function easeInOut(t: number): number {
   return t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
@@ -131,7 +136,7 @@ function addBuildingExtrusions(map: maplibregl.Map) {
     type: "fill-extrusion",
     source: building.source,
     "source-layer": "building",
-    minzoom: 15,
+    minzoom: 13,
     paint: {
       "fill-extrusion-color": "#e6e9f2",
       "fill-extrusion-height": ["coalesce", ["get", "render_height"], ["get", "height"], 6],
@@ -177,8 +182,8 @@ export function HomeHeroMap() {
     container.style.touchAction = "pan-y";
 
     const hiMarker = new maplibregl.Marker({ element: pinElement(), anchor: "bottom" }).setLngLat(HI).addTo(map);
-    const landmarks = HOME_MAP_LANDMARKS.map((place) => {
-      const parts = landmarkMarker(place);
+    const landmarks = HOME_MAP_LANDMARKS.map((place, index) => {
+      const parts = landmarkMarker(place, index);
       const marker = new maplibregl.Marker({ element: parts.root, anchor: "bottom" }).setLngLat([place.lng, place.lat]).addTo(map);
       return { place, ...parts, marker };
     });
@@ -202,9 +207,19 @@ export function HomeHeroMap() {
     let onScreen = true;
     let interacting = false;
     let pinsWanted = false;
+    let fadingOut = false;
+    let fontsReady = false;
+    let settledStop: HomeMapStop | "static" | null = null;
     let resumeTimer = 0;
+    let hideTimer = 0;
 
     const reduced = () => motionQuery.matches;
+
+    function labelWidth(label: HTMLSpanElement, group: 1 | 2): number {
+      const measured = Math.ceil(label.scrollWidth || label.getBoundingClientRect().width || 0);
+      if (measured > 8) return measured;
+      return group === 1 ? 168 : 140;
+    }
 
     function layoutPins() {
       if (!map.isStyleLoaded()) return;
@@ -215,10 +230,12 @@ export function HomeHeroMap() {
       if (!show) {
         for (const item of landmarks) {
           item.root.classList.remove("is-shown");
-          item.root.style.visibility = "hidden";
-          item.label.style.visibility = "hidden";
           item.root.style.pointerEvents = "none";
           item.button.tabIndex = -1;
+          if (!fadingOut) {
+            item.root.style.visibility = "hidden";
+            item.label.style.visibility = "hidden";
+          }
         }
         return;
       }
@@ -230,8 +247,8 @@ export function HomeHeroMap() {
           x: projected.x,
           y: projected.y,
           group: item.place.group,
-          labelW: Math.max(72, item.label.offsetWidth || 96),
-          labelH: Math.max(22, item.label.offsetHeight || 24),
+          labelW: labelWidth(item.label, item.place.group),
+          labelH: Math.max(20, Math.ceil(item.label.offsetHeight || 22)),
         };
       });
       const placed = new Map(placeLandmarkCallouts(points, hiPx, {
@@ -262,10 +279,10 @@ export function HomeHeroMap() {
     }
 
     function measuredCarrolltonPadding() {
-      let group1 = 72;
-      let group2 = 72;
+      let group1 = 0;
+      let group2 = 0;
       for (const item of landmarks) {
-        const width = Math.ceil(item.label.scrollWidth || item.label.offsetWidth || 96);
+        const width = labelWidth(item.label, item.place.group);
         if (item.place.group === 1) group1 = Math.max(group1, width);
         else if (item.place.id !== "24-seven-storage") group2 = Math.max(group2, width);
       }
@@ -274,10 +291,18 @@ export function HomeHeroMap() {
 
     function hideLandmarks() {
       pinsWanted = false;
-      layoutPins();
+      fadingOut = !reduced();
+      window.clearTimeout(hideTimer);
+      for (const item of landmarks) item.root.classList.remove("is-shown");
+      hideTimer = window.setTimeout(() => {
+        fadingOut = false;
+        if (!pinsWanted) layoutPins();
+      }, reduced() ? 0 : 300);
     }
 
     function revealLandmarks() {
+      window.clearTimeout(hideTimer);
+      fadingOut = false;
       pinsWanted = true;
       layoutPins();
     }
@@ -295,7 +320,7 @@ export function HomeHeroMap() {
 
     function fitPhoneHi(duration: number) {
       const storage = landmarks.find((item) => item.place.id === "24-seven-storage");
-      const labelW = Math.ceil(storage?.label.scrollWidth || storage?.label.offsetWidth || 120);
+      const labelW = storage ? labelWidth(storage.label, 2) : 120;
       map.fitBounds(phoneHiBounds, {
         padding: { top: 64, bottom: 44, left: 36, right: labelW + 28 },
         duration,
@@ -327,8 +352,8 @@ export function HomeHeroMap() {
           else map.easeTo({ center: HI, zoom: HI_ZOOM, pitch: 0, bearing: 0, duration, easing: easeInOut, essential: false });
         } else {
           map.easeTo({
-            center: HI_3D_CENTER,
-            zoom: HI_3D_ZOOM,
+            center: map.getCenter(),
+            zoom: map.getZoom() + HI_3D_ZOOM_DELTA,
             pitch: HI_3D_PITCH,
             bearing: HI_3D_BEARING,
             duration,
@@ -360,8 +385,10 @@ export function HomeHeroMap() {
         const timing = HOME_MAP_TIMING[stop];
         const duration = firstCounty && stop === "county" ? 0 : timing.flightMs;
         firstCounty = false;
+        settledStop = null;
         if (stop !== "hi") hideLandmarks();
         await fly(stop, duration, gen);
+        settledStop = stop;
         if (gen !== generation || reduced() || !onScreen || document.hidden || interacting) return;
         if (stop === "carrollton") {
           map.stop();
@@ -381,6 +408,7 @@ export function HomeHeroMap() {
     function showStatic() {
       generation += 1;
       map.stop();
+      settledStop = "static";
       container.dataset.motion = "static";
       container.dataset.paused = "no";
       fitCarrollton(0);
@@ -460,10 +488,22 @@ export function HomeHeroMap() {
 
     const resize = () => {
       map.resize();
-      layoutPins();
+      if (!fontsReady || !map.isStyleLoaded()) return;
+      const refitCarrollton = reduced() || settledStop === "static" || settledStop === "carrollton";
+      const refitPhoneHi = settledStop === "hi" && container.clientWidth < 520;
+      if (refitCarrollton) {
+        fitCarrollton(0);
+        map.once("idle", () => layoutPins());
+      } else if (refitPhoneHi) {
+        fitPhoneHi(0);
+        map.once("idle", () => layoutPins());
+      } else {
+        layoutPins();
+      }
     };
     const observer = new ResizeObserver(resize);
     observer.observe(node);
+    window.addEventListener("orientationchange", resize);
     const visibility = new IntersectionObserver((entries) => {
       onScreen = entries.some((entry) => entry.isIntersecting);
       if (!onScreen) {
@@ -486,7 +526,6 @@ export function HomeHeroMap() {
       if (!interacting) startLoop();
     };
     document.addEventListener("visibilitychange", onVisibility);
-    document.fonts?.ready.then(() => layoutPins()).catch(() => undefined);
     const onMotion = () => {
       if (reduced()) showStatic();
       else startLoop();
@@ -494,7 +533,7 @@ export function HomeHeroMap() {
     motionQuery.addEventListener("change", onMotion);
 
     map.on("load", () => {
-      resize();
+      map.resize();
       map.addSource("iow-county", { type: "geojson", data: countyCollection() });
       map.addLayer({
         id: "iow-fill",
@@ -509,19 +548,24 @@ export function HomeHeroMap() {
         paint: { "line-color": "#101D4B", "line-width": 2 },
       });
       addBuildingExtrusions(map);
-      ready = true;
-      if (reduced()) showStatic();
-      else {
-        map.fitBounds(county, { padding: countyPadding(), animate: false, duration: 0 });
-        pinsWanted = false;
-        layoutPins();
-        startLoop();
-      }
+      void document.fonts.ready.then(() => {
+        fontsReady = true;
+        ready = true;
+        if (reduced()) showStatic();
+        else {
+          map.fitBounds(county, { padding: countyPadding(), animate: false, duration: 0 });
+          pinsWanted = false;
+          layoutPins();
+          startLoop();
+        }
+      });
     });
 
     return () => {
       generation += 1;
       window.clearTimeout(resumeTimer);
+      window.clearTimeout(hideTimer);
+      window.removeEventListener("orientationchange", resize);
       observer.disconnect();
       visibility.disconnect();
       document.removeEventListener("visibilitychange", onVisibility);

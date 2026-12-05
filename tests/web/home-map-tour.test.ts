@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   CARROLLTON_PIN_ZOOM,
   HI_3D_PITCH,
-  HI_3D_ZOOM,
+  HI_3D_ZOOM_DELTA,
   HI_MAP_PLACE,
   HI_ZOOM,
   HOME_MAP_LANDMARKS,
@@ -152,8 +152,9 @@ describe("Carrollton framing", () => {
 describe("home map camera", () => {
   it("loops county, Carrollton, Hi, then a closer pitched view", () => {
     expect(HOME_MAP_STOPS).toEqual(["county", "carrollton", "hi", "hi3d"]);
-    expect(HI_3D_ZOOM).toBeGreaterThan(14);
-    expect(HI_3D_ZOOM).toBeLessThan(HI_ZOOM);
+    expect(HI_3D_ZOOM_DELTA).toBeCloseTo(Math.log2(1.5), 5);
+    expect(mapSource).toContain("map.getZoom() + HI_3D_ZOOM_DELTA");
+    expect(mapSource).toContain("document.fonts.ready");
     expect(HI_3D_PITCH).toBeGreaterThanOrEqual(55);
     expect(HI_3D_PITCH).toBeLessThanOrEqual(60);
     expect(HOME_MAP_TIMING.carrollton.holdMs).toBe(3000);

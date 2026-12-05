@@ -53,13 +53,34 @@ body.sayhi-brand .font-display {
   margin: 0 0 8px 8px;
 }
 
-.hi-map-tile .home-landmark {
+.hi-map-tile .home-landmark-motion {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
   opacity: 0;
-  transition: opacity 700ms ease;
+  transition: opacity 300ms ease-out;
 }
 
-.hi-map-tile .home-landmark.is-shown {
+.hi-map-tile .home-landmark-pin {
+  transform: translateY(-10px);
+  transition: transform 300ms ease-out;
+}
+
+.hi-map-tile .home-landmark.is-shown .home-landmark-motion {
   opacity: 1;
+  transition: opacity 450ms ease-out;
+}
+
+.hi-map-tile .home-landmark.is-shown .home-landmark-pin {
+  transform: translateY(0);
+  transition: transform 450ms ease-out;
+}
+
+.hi-map-tile .home-landmark.is-shown .home-landmark-label {
+  opacity: 1;
+  transition: opacity 450ms ease-out;
 }
 
 .hi-map-tile .home-landmark-pin svg {
@@ -83,6 +104,7 @@ body.sayhi-brand .font-display {
   font-weight: 600;
   line-height: 1.25;
   white-space: nowrap;
+  opacity: 0;
   pointer-events: none;
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.85);
   box-shadow: 0 8px 18px rgba(16, 29, 75, 0.16);
@@ -107,8 +129,13 @@ body.sayhi-brand .font-display {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hi-map-tile .home-landmark {
+  .hi-map-tile .home-landmark-motion,
+  .hi-map-tile .home-landmark-pin,
+  .hi-map-tile .home-landmark-label {
     transition: none;
+  }
+  .hi-map-tile .home-landmark.is-shown .home-landmark-pin {
+    transform: none;
   }
 }
 
