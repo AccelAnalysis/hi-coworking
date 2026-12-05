@@ -366,7 +366,7 @@ export function HomeHeroMap() {
         closeLabels();
         setLabel(item.place.id, open);
         pauseForInteraction();
-        if (!open) queueResume();
+        if (!open && document.activeElement !== item.button) queueResume();
       });
       item.button.addEventListener("pointerenter", () => {
         if (coarse) return;
@@ -380,8 +380,12 @@ export function HomeHeroMap() {
       item.button.addEventListener("focus", () => {
         closeLabels(item.place.id);
         setLabel(item.place.id, true);
+        pauseForInteraction();
       });
-      item.button.addEventListener("blur", () => setLabel(item.place.id, false));
+      item.button.addEventListener("blur", () => {
+        setLabel(item.place.id, false);
+        queueResume();
+      });
     }
 
     const userEvent = (event: maplibregl.MapLibreEvent) => Boolean(event.originalEvent);

@@ -52,6 +52,9 @@ describe("home map camera", () => {
     expect(mapSource).toContain("hi_map_marker.svg");
     expect(mapSource).toContain('fill="#101D4B"');
     expect(mapSource).toContain("home-landmark-pin");
+    expect(mapSource).toContain('addEventListener("focus"');
+    expect(mapSource).toMatch(/addEventListener\("focus", \(\) => \{[\s\S]*pauseForInteraction\(\)/);
+    expect(mapSource).toMatch(/addEventListener\("blur", \(\) => \{[\s\S]*queueResume\(\)/);
     expect(mapSource).not.toContain("text-field");
     expect(mapSource).not.toContain("Carrollton Baptist");
   });
