@@ -11,6 +11,7 @@ import { functions } from "@/lib/firebase";
 import { SAYHI_FLOW, VIRTUAL_ADDRESS } from "@/lib/sayhiFlags";
 import { rememberVirtualAddressChoice, virtualAddressChoice } from "@/lib/sayhiAccount";
 import { MEMBERSHIP_TIERS, SEAT_TIERS, formatUsdCents } from "@hi/shared";
+import { ExclusiveDeskCallout } from "@/components/ExclusiveDeskCallout";
 
 function usd(cents: number) {
   return formatUsdCents(cents) ?? "";
@@ -210,6 +211,7 @@ export default function PricingPage() {
                 );
               })}
             </div>
+            <ExclusiveDeskCallout />
           </div>
 
 

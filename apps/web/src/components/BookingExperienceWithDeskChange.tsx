@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { AppShell } from "@/components/AppShell";
+import { ExclusiveDeskCallout } from "@/components/ExclusiveDeskCallout";
 import { PublishedSetupDetails } from "@/components/booking/PublishedSetupDetails";
 import { DeskOptionList, type DeskListOption } from "@/components/booking/DeskOptionList";
 import { SeatMapPicker } from "@/components/booking/SeatMapPicker";
@@ -909,6 +910,7 @@ export default function BookingExperienceWithDeskChange() {
           <p className="mt-3 max-w-2xl text-base leading-7 text-slate-600">
             Choose a coworking desk or the meeting room first. We will show only the booking hours currently open for that date, then check live availability for your full stay.
           </p>
+          <ExclusiveDeskCallout />
         </header>
 
         {notice ? (

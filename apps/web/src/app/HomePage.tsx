@@ -26,9 +26,10 @@ export function HomePage() {
     <PublicSiteGate>
       <AppShell fullWidth>
         <div className="relative overflow-hidden">
-        <section className="px-4 py-10 sm:px-8 md:py-16">
-          <div className="mx-auto max-w-3xl">
-            <h1 className="font-display text-5xl font-semibold tracking-tight text-[#101D4B] leading-[1.05] md:text-7xl">
+        <section className="px-4 py-10 sm:px-8 lg:px-10 lg:py-14">
+          <div className="mx-auto grid max-w-7xl items-center gap-8 lg:grid-cols-2 lg:gap-12">
+            <div>
+            <h1 className="font-display text-5xl font-semibold tracking-tight text-[#101D4B] leading-[1.05] md:text-6xl lg:text-5xl">
               Big ideas.<br />
               <span className="text-slate-400">Intimate space.</span>
             </h1>
@@ -53,7 +54,8 @@ export function HomePage() {
                 </Link>
               </div>
             )}
-            <div className="mt-8">
+            </div>
+            <div className="mt-8 lg:mt-0">
               <HomeHeroMap />
             </div>
           </div>
@@ -113,7 +115,7 @@ function HomeAccountLink() {
 function SayHiHomeActions() {
   return (
     <div className="pt-6" data-testid="sayhi-home-actions">
-      <ul className="grid gap-3 sm:grid-cols-3">
+      <ul className="grid gap-3 sm:grid-cols-3 lg:grid-cols-1">
         {HOME_ACTIONS.map((action) => (
           <li key={action.href}>
             <Link

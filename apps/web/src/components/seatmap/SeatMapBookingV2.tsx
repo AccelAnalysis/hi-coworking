@@ -17,6 +17,7 @@ import {
   type SeatMapTierLook,
 } from "@hi/shared";
 import { AppShell } from "@/components/AppShell";
+import { ExclusiveDeskCallout } from "@/components/ExclusiveDeskCallout";
 import { functions } from "@/lib/firebase";
 import { useAuth } from "@/lib/authContext";
 import { loadActiveSeatMap, loadSeatMapLayout } from "@/lib/seatMapDesignStore";
@@ -508,6 +509,7 @@ export default function SeatMapBookingV2({ preface = null }: { preface?: ReactNo
               Conference Room or Private Meeting Office
             </a>
           </p>
+          <ExclusiveDeskCallout />
           {layoutPreview ? (
             <p className="mt-3 inline-flex rounded-full bg-amber-50 px-3 py-1.5 text-[13px] font-medium text-amber-900" data-testid="layout-preview">
               Layout preview: {layoutPreview}. Visitors don&apos;t see this layout yet, and checkout is off.
