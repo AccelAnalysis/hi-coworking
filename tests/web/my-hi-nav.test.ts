@@ -33,7 +33,8 @@ describe("SayHi navigation", () => {
     expect(shell.match(/aria-current=\{onMyHi \? "page" : undefined\}/g)).toHaveLength(3);
     // The account menu keeps the SayHi name. Header and drawer replace Sign up.
     expect(shell.match(/\{MY_HI_LABEL\}/g)).toHaveLength(1);
-    expect(shell.match(/Go to your SayHi page/g)).toHaveLength(2);
+    expect(shell.match(/My SayHi Page/g)).toHaveLength(2);
+    expect(shell).not.toContain("Go to your SayHi page");
     expect(shell).toContain("Schedule a Tour");
     expect(shell.match(/Schedule a Tour/g)).toHaveLength(2);
     expect(shell).toContain("https://bookings.cloud.microsoft/book/HiCoworkingTour@NETORGFT15328873.onmicrosoft.com/?ismsaljsauthenabled");

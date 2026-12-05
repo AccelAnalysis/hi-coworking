@@ -82,10 +82,12 @@ describe("existing members are prompted, never blocked", () => {
     expect(prefs).toContain("Finish your business profile");
   });
 
-  it("links SayHi to the profile when it is incomplete", () => {
+  it("shows the business profile on SayHi and asks for it there when it is incomplete", () => {
     const sayhi = read("apps/web/src/app/account/bookings/page.tsx");
-    expect(sayhi).toContain('href="/preferences#business"');
-    expect(sayhi).toContain("isBusinessProfileComplete(snap.data())");
+    expect(sayhi).toContain("<SayHiProfile user={user}");
+    const profile = read("apps/web/src/components/sayhi/SayHiProfile.tsx");
+    expect(profile).toContain("isBusinessProfileComplete(data)");
+    expect(profile).toContain('data-testid="business-profile-prompt"');
   });
 
   it("does not gate login on the business profile", () => {

@@ -259,6 +259,30 @@ describe("Run 1 Storage authorization matrix", () => {
     await assertSucceeds(getMetadata(ref(alice, selectedPhotoPath)));
   });
 
+  test("SayHi profile photo slots: owner uploads, replaces and removes; others cannot", async () => {
+    const slotA = "profilePhotos/alice/sayhi-photo-a";
+    const slotB = "profilePhotos/alice/sayhi-photo-b";
+    const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
+    const alice = authenticated("alice").storage();
+    const bob = authenticated("bob").storage();
+    const staff = authenticated("staff", { role: "staff" }).storage();
+    const anonymous = testEnv.unauthenticatedContext().storage();
+
+    // The SayHi page uploads with only a content type.
+    await assertSucceeds(uploadBytes(ref(alice, slotA), JPEG, { contentType: "image/jpeg" }));
+    // Replacing uploads into the other slot, then removes the old one.
+    await assertSucceeds(uploadBytes(ref(alice, slotB), JPEG, { contentType: "image/jpeg" }));
+    await assertSucceeds(getMetadata(ref(alice, slotB)));
+    await assertSucceeds(getMetadata(ref(staff, slotB)));
+    await assertFails(getMetadata(ref(bob, slotB)));
+    await assertFails(getMetadata(ref(anonymous, slotB)));
+    await assertFails(uploadBytes(ref(bob, "profilePhotos/alice/sayhi-photo-c"), JPEG, { contentType: "image/jpeg" }));
+    await assertFails(uploadBytes(ref(alice, "profilePhotos/alice/sayhi-photo-c"), JPEG, { contentType: "image/svg+xml" }));
+    await assertFails(deleteObject(ref(bob, slotB)));
+    await assertSucceeds(deleteObject(ref(alice, slotA)));
+    await assertSucceeds(deleteObject(ref(alice, slotB)));
+  });
+
   test("organization response grants do not reopen direct Storage access", async () => {
     const path = "rfxResponses/org-response-rfx/bob/proposal/response.pdf";
     await seedFirestore({

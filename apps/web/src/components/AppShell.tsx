@@ -152,7 +152,7 @@ export function AppShell({
                     aria-current={onMyHi ? "page" : undefined}
                     className="hidden min-h-11 items-center rounded-full bg-white px-4 py-2 text-sm font-medium text-[#101D4B] shadow-sm transition hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:inline-flex"
                   >
-                    Go to your SayHi page
+                    My SayHi Page
                   </Link>
                   <Link
                     href="/notifications"
@@ -370,7 +370,7 @@ export function AppShell({
                       aria-hidden="true"
                       className={cn("h-4 w-4", onMyHi ? "text-indigo-600" : "text-slate-400")}
                     />
-                    Go to your SayHi page
+                    My SayHi Page
                   </Link>
                   <Link
                     href="/notifications"

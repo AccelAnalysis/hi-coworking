@@ -98,7 +98,7 @@ function HomeAccountLink() {
         href={MY_HI_HREF}
         className="inline-flex items-center justify-center px-6 py-3 rounded-full font-medium bg-[#101D4B] hover:bg-[#3A4675] text-white border-transparent shadow-lg shadow-[#101D4B]/20 transition-all duration-300"
       >
-        Go to your SayHi page
+        My SayHi Page
       </Link>
     );
   }

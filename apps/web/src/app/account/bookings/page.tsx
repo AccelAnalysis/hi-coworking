@@ -6,7 +6,6 @@ import { httpsCallable } from "firebase/functions";
 import { doc, getDoc } from "firebase/firestore";
 import {
   ArrowRight,
-  ChevronRight,
   Calendar,
   Clock,
   CreditCard,
@@ -44,7 +43,7 @@ import { BillingAddressCard } from "@/components/sayhi/BillingAddressCard";
 import { readBillingAddress, type BillingAddress } from "@/lib/billingAddressView";
 import { demoData, demoKind, isEmailPreview, type DemoKind } from "@/lib/sayhiDemo";
 import dynamic from "next/dynamic";
-import { isBusinessProfileComplete } from "../../../../../functions/src/providers/businessProfile";
+import { SayHiProfile } from "@/components/sayhi/SayHiProfile";
 
 // Private preview only. The check reads process.env directly so the bundler
 // drops the import (and the draft email copy) from production builds.
@@ -146,9 +145,6 @@ function AccountBookingsContent({ demo = null }: { demo?: DemoKind | null }) {
   const [now, setNow] = useState(0);
   const [loadedBillingAddress, setBillingAddress] = useState<BillingAddress | null>(null);
   const billingAddress = sample ? sample.billingAddress : loadedBillingAddress;
-  // Renter screening: existing members are asked (never forced) to finish
-  // the business profile on /preferences. Sign-in is never blocked.
-  const [businessProfileMissing, setBusinessProfileMissing] = useState(false);
   const [upgradeNotice, setUpgradeNotice] = useState<string | null>(null);
 
   // SayHi billing-address readback: the server copies it from Stripe
@@ -160,7 +156,6 @@ function AccountBookingsContent({ demo = null }: { demo?: DemoKind | null }) {
       .then((snap) => {
         if (!active) return;
         setBillingAddress(readBillingAddress(snap.data()?.billingAddress));
-        setBusinessProfileMissing(!isBusinessProfileComplete(snap.data()));
       })
       .catch(() => {
         if (active) setBillingAddress(null);
@@ -317,7 +312,8 @@ function AccountBookingsContent({ demo = null }: { demo?: DemoKind | null }) {
   const showWelcome = returnParams.get("payment") === "success" && !welcomeDismissed;
   // Guest pass and conference room customers land here right after paying.
   const justBooked = returnParams.get("booked") === "1" && !welcomeDismissed;
-  const firstName = (sample?.displayName ?? auth.user?.displayName ?? "").split(" ")[0];
+  const [savedName, setSavedName] = useState<string | null>(null);
+  const firstName = (sample?.displayName ?? savedName ?? auth.user?.displayName ?? "").split(" ")[0];
   const welcomeCopy = welcomeBannerCopy({
     membershipActive,
     activeTier: membershipTier,
@@ -341,8 +337,8 @@ function AccountBookingsContent({ demo = null }: { demo?: DemoKind | null }) {
               {firstName ? `Hi, ${firstName}` : "Your space at Hi Coworking"}
             </h1>
             <p className="mt-2 max-w-2xl text-slate-600">
-              Your bookings, the access code for each one, and your plan, all
-              in one place.
+              Your profile, your bookings with the access code for each one,
+              and your plan, all in one place.
             </p>
           </div>
           <div className="flex flex-wrap gap-3">
@@ -361,19 +357,6 @@ function AccountBookingsContent({ demo = null }: { demo?: DemoKind | null }) {
           </div>
         </div>
 
-        {businessProfileMissing && !sample ? (
-          <Link
-            href="/preferences#business"
-            data-testid="business-profile-prompt"
-            className={`mb-8 flex min-h-11 items-center gap-4 rounded-2xl border border-slate-200/80 bg-white px-5 py-4 transition-colors hover:bg-slate-50 ${FOCUS_RING}`}
-          >
-            <span className="min-w-0">
-              <span className="block text-[15px] font-semibold text-[#101D4B]">Finish your business profile</span>
-              <span className="mt-0.5 block text-sm text-slate-600">Add your business details before your next visit.</span>
-            </span>
-            <ChevronRight className="ml-auto h-5 w-5 shrink-0 text-slate-500" aria-hidden="true" />
-          </Link>
-        ) : null}
 
         {upgradeNotice ? (
           <div className="mb-6 rounded-2xl bg-[#EEF0F6] px-4 py-3 text-sm text-[#101D4B]" role="status" data-testid="upgrade-notice">
@@ -412,6 +395,8 @@ function AccountBookingsContent({ demo = null }: { demo?: DemoKind | null }) {
             </button>
           </section>
         )}
+
+        {user && !sample ? <SayHiProfile user={user} onNameSaved={setSavedName} /> : null}
 
         <AccessCodeStack
           bookings={upcomingBookings}
