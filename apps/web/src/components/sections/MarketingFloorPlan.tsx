@@ -4,6 +4,8 @@ import { useMemo } from "react";
 import {
   DEFAULT_SEAT_MAP_TIER_LOOKS,
   PRIVATE_OFFICE_RESOURCE_ID,
+  conferenceMeetingPriceNote,
+  privateOfficeMeetingPriceNote,
   rearrangedSeatMapLayout,
   type SeatMapElement,
   type SeatMapLayoutDoc,
@@ -46,6 +48,9 @@ export function MarketingFloorPlan() {
         The layout
       </h2>
       <p className="mt-2 text-base text-slate-600">Monday–Friday, 8 AM–5 PM.</p>
+      <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600" data-testid="meeting-space-prices">
+        Conference Room: {conferenceMeetingPriceNote()} Private Meeting Office: {privateOfficeMeetingPriceNote()}
+      </p>
       <div className="mt-6 overflow-hidden rounded-2xl border border-[#C5CADB] bg-white">
         <SeatMapCanvas
           layout={layout}

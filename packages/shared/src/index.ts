@@ -1,4 +1,9 @@
 import { z } from "zod";
+import {
+  applyMeetingSpaceDiscount,
+  meetingPriceLabel,
+  PRIVATE_OFFICE_RATES,
+} from "./seatCatalog";
 
 /** Browser-navigable URL. Explicitly excludes executable and local protocols. */
 export const httpUrlSchema = z
@@ -1996,6 +2001,7 @@ export const MEMBERSHIP_TIERS: MembershipTierDef[] = [
       "20 included hours",
       "Access to SayHi Free Events",
       "Access to SayHi Business Content",
+      "10% off meeting space",
     ],
   },
   {
@@ -2029,6 +2035,7 @@ export const MEMBERSHIP_TIERS: MembershipTierDef[] = [
       "Access to SayHi Free Events",
       "Access to SayHi Business Content",
       "Exclusive Event Access",
+      "15% off meeting space",
     ],
   },
 ];
@@ -2047,7 +2054,7 @@ export function getMembershipTierByPriceId(priceId: string): MembershipTierDef |
 // Seat guest rates follow SEAT_TIERS in seatCatalog.ts (D1–D2 Basic,
 // D3–D4 Window, D5–D6 Equipped). The conference room is a flat weekday slot;
 // its hourly figure is the $249 slot spread over 4 hours. The private office
-// is a room: $39/hr, capacity 1. Booking it leaves D1 unsold and blocks the
+// is a room: $49/hr, capacity 1. Booking it leaves D1 unsold and blocks the
 // conference room, which uses the same six-person occupancy.
 
 export const RESOURCE_CATALOG: Record<string, Resource> = {
@@ -2057,7 +2064,7 @@ export const RESOURCE_CATALOG: Record<string, Resource> = {
   "seat-4": { id: "seat-4", name: "Seat 4", type: "SEAT", exclusiveGroupId: "main_space", capacity: 1, guestRateHourly: 19 },
   "seat-5": { id: "seat-5", name: "Seat 5", type: "SEAT", exclusiveGroupId: "main_space", capacity: 1, guestRateHourly: 22 },
   "seat-6": { id: "seat-6", name: "Seat 6", type: "SEAT", exclusiveGroupId: "main_space", capacity: 1, guestRateHourly: 22 },
-  "private-office": { id: "private-office", name: "Private Office", type: "ROOM", exclusiveGroupId: "private_office", capacity: 1, guestRateHourly: 39, blocksResourceIds: ["seat-1", "mode-conference"] },
+  "private-office": { id: "private-office", name: "Private Office", type: "ROOM", exclusiveGroupId: "private_office", capacity: 1, guestRateHourly: 49, blocksResourceIds: ["seat-1", "mode-conference"] },
   "mode-conference": { id: "mode-conference", name: "Conference Room", type: "MODE", exclusiveGroupId: "main_space", capacity: 6, guestRateHourly: 62.25, blocksResourceIds: ["private-office"] },
 };
 
@@ -2112,6 +2119,38 @@ export const CONFERENCE_ROOM_CONFIG = {
 
 /** Same value as CONFERENCE_ROOM_CONFIG.maxCapacity, mirrored in apps/functions. */
 export const CONFERENCE_ROOM_MAX_CAPACITY = CONFERENCE_ROOM_CONFIG.maxCapacity;
+
+function pricedMeetingLabels(cents: number): string {
+  return [
+    meetingPriceLabel(cents),
+    `Member ${meetingPriceLabel(applyMeetingSpaceDiscount(cents, "coworking"))}`,
+    `Plus ${meetingPriceLabel(applyMeetingSpaceDiscount(cents, "coworking_plus"))}`,
+  ].join(". ") + ".";
+}
+
+/** Customer-facing Conference Room prices for the booking picker and Spaces. */
+export function conferenceMeetingPriceNote(): string {
+  return `Weekday 4-hour block ${pricedMeetingLabels(CONFERENCE_ROOM_CONFIG.slotPriceCents)} Evenings and weekends ${pricedMeetingLabels(CONFERENCE_ROOM_CONFIG.afterHoursSlotPriceCents)}`;
+}
+
+/** Customer-facing Private Meeting Office prices. Discount is already in the member and Plus figures. */
+export function privateOfficeMeetingPriceNote(): string {
+  const hour = PRIVATE_OFFICE_RATES.guestHourlyCents;
+  const two = hour * 2;
+  const half = PRIVATE_OFFICE_RATES.guestHalfDayCents;
+  const day = PRIVATE_OFFICE_RATES.guestDayCents;
+  const row = (planId: string) => [hour, two, half, day]
+    .map((cents) => meetingPriceLabel(applyMeetingSpaceDiscount(cents, planId)))
+    .join(" / ");
+  return [
+    `${meetingPriceLabel(hour)} for 1 hour.`,
+    `${meetingPriceLabel(two)} for 2 hours.`,
+    `${meetingPriceLabel(half)} for 3–4 hours.`,
+    `${meetingPriceLabel(day)} for 5–9 hours.`,
+    `Member ${row("coworking")}.`,
+    `Plus ${row("coworking_plus")}.`,
+  ].join(" ");
+}
 
 // --- Space Inventory ---
 

@@ -17,13 +17,14 @@
  *   total at the half-day/day price of the priciest billable tier.
  * - Conference room: flat $249 for a weekday Morning (8–12) or Afternoon
  *   (1–5) slot; other durations are not bookable.
- * - Private Office is a room, not a desk: $39/hr capped at $99 half-day
- *   (≤4h) or $149 full day (>4h). It never consumes membership desk hours
- *   and never uses member or Plus overage discounts.
+ * - Private Office is a room, not a desk: $49/hr, $129 for 3–4 hours, $199
+ *   for longer than 4 hours. It never consumes membership desk hours.
+ *   Coworking Member is 10% off and Coworking Plus is 15% off after the cap.
  * - Evening and weekend conference: flat $299 for a 4-hour slot by
  *   appointment (see after-hours helpers below).
  */
 import {
+  applyMeetingSpaceDiscount,
   PRIVATE_OFFICE_RATES,
   PRIVATE_OFFICE_RESOURCE_ID,
   SEAT_CATALOG,
@@ -245,12 +246,14 @@ export function priceUpgradeToFullDay(input: {
 
   if (isPrivateOfficeResource(input.resourceId)) {
     const priced = pricePrivateOffice(DESK_FULL_DAY_HOURS);
-    const deltaCents = Math.max(0, priced.subtotalCents - paidCents);
+    const planId = input.plan === "member" ? "coworking" : input.plan === "plus" ? "coworking_plus" : null;
+    const targetCents = applyMeetingSpaceDiscount(priced.subtotalCents, planId);
+    const deltaCents = Math.max(0, targetCents - paidCents);
     return {
       resourceId: input.resourceId,
       plan: input.plan,
       targetHours: DESK_FULL_DAY_HOURS,
-      targetCents: priced.subtotalCents,
+      targetCents,
       paidCents,
       deltaCents,
       includedHoursApplied: 0,

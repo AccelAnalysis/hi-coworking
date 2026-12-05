@@ -10,6 +10,7 @@ import { StripeProvider } from "./payments/stripeProvider";
 import {
   CONFERENCE_ROOM_SLOT_HOURS,
   CONFERENCE_ROOM_SLOT_PRICE_CENTS,
+  applyMeetingSpaceDiscount,
   CONFERENCE_SLOT_MESSAGE,
   DESK_SEAT_TIERS,
   GUEST_BOOKING_WINDOW_DAYS,
@@ -568,7 +569,7 @@ function adminPricing(resourceId: string, start: number, end: number, tier: Memb
       includedHoursApplied: 0,
       billableHours: durationHours,
       hourlyRateCents: resource.guestRateHourlyCents,
-      subtotalCents: CONFERENCE_ROOM_SLOT_PRICE_CENTS,
+      subtotalCents: applyMeetingSpaceDiscount(CONFERENCE_ROOM_SLOT_PRICE_CENTS, tier?.id),
       dailyCapApplied: false,
     };
   }

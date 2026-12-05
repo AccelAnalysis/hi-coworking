@@ -28,6 +28,8 @@ import {
   formatUsdCents,
   isSundayDateKey,
   MEMBERSHIP_TIERS,
+  conferenceMeetingPriceNote,
+  privateOfficeMeetingPriceNote,
   SEAT_CATALOG,
   STAFF_ONLY_SEAT_RESOURCE_ID,
   PRIVATE_OFFICE_RESOURCE_ID,
@@ -1000,6 +1002,9 @@ export default function BookingExperienceWithDeskChange() {
                       );
                     })}
                   </div>
+                  <p className="mt-3 text-sm leading-6 text-slate-600" data-testid="meeting-price-note">
+                    {officeBooking ? privateOfficeMeetingPriceNote() : conferenceMeetingPriceNote()}
+                  </p>
                 </fieldset>
                 <TimeRangeFields
                   testId="meeting-time-range"
@@ -1503,7 +1508,20 @@ export default function BookingExperienceWithDeskChange() {
                     <span className="font-medium tabular-nums text-slate-950">{hoursLabel(quote.durationHours)}</span>
                   </div>
 
-                  {quote.membershipName && quote.resourceType === "SEAT" ? (
+                  {intent === "MEETING" ? (
+                    <div className="flex items-start justify-between gap-4">
+                      <span className="text-slate-600">
+                        {meetingSpaceLabel(quote.resourceId)}
+                        {quote.membershipName ? (
+                          <>
+                            <br />
+                            <span className="text-xs">{quote.membershipName}</span>
+                          </>
+                        ) : null}
+                      </span>
+                      <span className="font-medium tabular-nums text-slate-950">{money(quote.subtotalCents)}</span>
+                    </div>
+                  ) : quote.membershipName && quote.resourceType === "SEAT" ? (
                     <>
                       <div className="flex items-start justify-between gap-4">
                         <span className="text-slate-600">Included membership time</span>

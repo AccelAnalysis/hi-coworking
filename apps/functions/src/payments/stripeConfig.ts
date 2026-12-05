@@ -103,6 +103,7 @@ export const MEMBERSHIP_TIERS: MembershipTier[] = [
       "20 included hours",
       "Access to SayHi Free Events",
       "Access to SayHi Business Content",
+      "10% off meeting space",
     ],
   },
   {
@@ -126,6 +127,7 @@ export const MEMBERSHIP_TIERS: MembershipTier[] = [
       "Access to SayHi Free Events",
       "Access to SayHi Business Content",
       "Exclusive Event Access",
+      "15% off meeting space",
     ],
   },
 ];
@@ -229,16 +231,34 @@ export const CONFERENCE_SLOT_MESSAGE =
 // MIRROR of packages/shared/src/seatCatalog.ts → PRIVATE_OFFICE_*.
 
 export const PRIVATE_OFFICE_RESOURCE_ID = "private-office";
-/** Approved Private Office rate. Whole hours only. Checkout uses inline price_data, not a Stripe Price. */
-export const PRIVATE_OFFICE_HOURLY_RATE_CENTS = 3900;
+/** Regular Private Office rate. Checkout uses inline price_data, not a Stripe Price. */
+export const PRIVATE_OFFICE_HOURLY_RATE_CENTS = 4900;
 
 export const PRIVATE_OFFICE_RATES = {
   name: "Private Office",
   shortLabel: "Right-hand room",
   guestHourlyCents: PRIVATE_OFFICE_HOURLY_RATE_CENTS,
-  guestHalfDayCents: 9900,
-  guestDayCents: 14900,
+  /** 3–4 hours, and the cap for any stay of 4 hours or less. */
+  guestHalfDayCents: 12900,
+  /** Stays longer than 4 hours, including 8 AM–5 PM. */
+  guestDayCents: 19900,
 } as const;
+
+/** Meeting-space discount, separate from desk discounts. Connect and guests pay the regular rate. */
+export const MEETING_SPACE_MEMBER_DISCOUNT_PERCENT = 10;
+export const MEETING_SPACE_PLUS_DISCOUNT_PERCENT = 15;
+
+export function meetingSpaceDiscountPercent(planId: string | null | undefined): number {
+  if (planId === "coworking") return MEETING_SPACE_MEMBER_DISCOUNT_PERCENT;
+  if (planId === "coworking_plus") return MEETING_SPACE_PLUS_DISCOUNT_PERCENT;
+  return 0;
+}
+
+/** Apply a meeting-space discount after the room's regular price or cap. */
+export function applyMeetingSpaceDiscount(cents: number, planId: string | null | undefined): number {
+  const percent = meetingSpaceDiscountPercent(planId);
+  return percent ? Math.round((cents * (100 - percent)) / 100) : cents;
+}
 export const PRIVATE_OFFICE_BLOCKED_SEAT_ID = "seat-1";
 
 export function isPrivateOfficeResource(resourceId: string): boolean {
