@@ -399,6 +399,14 @@ function rangeOpen(schedule: DaySchedule | null, dateValue: string, start: strin
     && endValuesForStart(schedule, start).includes(end);
 }
 
+/** Private Meeting Office hours are whole hours, 8 AM–5 PM, weekdays. A loaded calendar can close a day; a failed calendar read still offers those hours. */
+function officeHourOpen(schedule: DaySchedule | null, dateValue: string, start: string, end: string) {
+  if (isWeekendDate(dateValue)) return false;
+  if (!schedule) return true;
+  if (!schedule.isOpen) return false;
+  return rangeOpen(schedule, dateValue, start, end);
+}
+
 export default function BookingExperienceWithDeskChange() {
   const { user, loading: authLoading } = useAuth();
   const { isOffered } = useResourceOffering();
@@ -582,7 +590,7 @@ export default function BookingExperienceWithDeskChange() {
     for (let minutes = OFFICE_OPEN_MINUTES; minutes < OFFICE_CLOSE_MINUTES; minutes += 60) {
       const start = minutesToValue(minutes);
       const hasEnd = Array.from({ length: (OFFICE_CLOSE_MINUTES - minutes) / 60 }, (_, index) => minutesToValue(minutes + (index + 1) * 60))
-        .some((end) => rangeOpen(schedule, dateValue, start, end));
+        .some((end) => officeHourOpen(schedule, dateValue, start, end));
       if (hasEnd) options.push({ value: start, label: clockOptionLabel(start) });
     }
     return options;
@@ -593,7 +601,7 @@ export default function BookingExperienceWithDeskChange() {
     const options: TimeRangeOption[] = [];
     for (let minutes = startMinutes + 60; minutes <= OFFICE_CLOSE_MINUTES; minutes += 60) {
       const end = minutesToValue(minutes);
-      if (rangeOpen(schedule, dateValue, startValue, end)) options.push({ value: end, label: clockOptionLabel(end) });
+      if (officeHourOpen(schedule, dateValue, startValue, end)) options.push({ value: end, label: clockOptionLabel(end) });
     }
     return options;
   }, [officeBooking, schedule, dateValue, startValue]);
@@ -629,7 +637,7 @@ export default function BookingExperienceWithDeskChange() {
     const ends: string[] = [];
     for (let minutes = startMinutes + 60; minutes <= OFFICE_CLOSE_MINUTES; minutes += 60) {
       const end = minutesToValue(minutes);
-      if (rangeOpen(schedule, dateValue, start, end)) ends.push(end);
+      if (officeHourOpen(schedule, dateValue, start, end)) ends.push(end);
     }
     const end = ends.includes(endValue) ? endValue : ends[0] ?? "";
     if (start !== startValue) setStartValue(start);
@@ -1001,7 +1009,7 @@ export default function BookingExperienceWithDeskChange() {
                       let nextEnd = "";
                       for (let minutes = startMinutes + 60; minutes <= OFFICE_CLOSE_MINUTES; minutes += 60) {
                         const end = minutesToValue(minutes);
-                        if (rangeOpen(schedule, dateValue, value, end)) {
+                        if (officeHourOpen(schedule, dateValue, value, end)) {
                           nextEnd = end;
                           break;
                         }
