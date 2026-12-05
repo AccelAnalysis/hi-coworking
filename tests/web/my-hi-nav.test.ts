@@ -34,6 +34,12 @@ describe("SayHi navigation", () => {
     // The account menu keeps the SayHi name. Header and drawer replace Sign up.
     expect(shell.match(/\{MY_HI_LABEL\}/g)).toHaveLength(1);
     expect(shell.match(/Go to your SayHi page/g)).toHaveLength(2);
+    expect(shell).toContain("Schedule a Tour");
+    expect(shell.match(/Schedule a Tour/g)).toHaveLength(2);
+    expect(shell).toContain("https://bookings.cloud.microsoft/book/HiCoworkingTour@NETORGFT15328873.onmicrosoft.com/?ismsaljsauthenabled");
+    expect(shell).toContain('rel="noopener noreferrer"');
+    expect(shell).not.toMatch(/>\s*Sign up\s*</);
+    expect(read("apps/web/src/app/login/page.tsx")).toContain('href="/register"');
     expect(shell).toContain("const onMyHi = isMyHiPath(pathname);");
     expect(shell).toContain("min-h-11");
   });

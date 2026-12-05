@@ -22,6 +22,9 @@ import { HiLogo } from "@/components/HiLogo";
 import { OpeningCountdownBanner } from "@/components/OpeningCountdownBanner";
 import { SAYHI_FLOW } from "@/lib/sayhiFlags";
 
+const TOUR_BOOKING_URL =
+  "https://bookings.cloud.microsoft/book/HiCoworkingTour@NETORGFT15328873.onmicrosoft.com/?ismsaljsauthenabled";
+
 const publicLinks = [
   { href: "/spaces", label: "Spaces" },
   { href: "/pricing", label: "Membership" },
@@ -276,12 +279,14 @@ export function AppShell({
                     >
                       Log in
                     </Link>
-                    <Link
-                      href="/pricing"
+                    <a
+                      href={TOUR_BOOKING_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
                       className="rounded-full bg-white px-4 py-2 text-sm font-medium text-slate-900 shadow-sm transition hover:bg-slate-100"
                     >
-                      Sign up
-                    </Link>
+                      Schedule a Tour
+                    </a>
                   </div>
                   <button
                     type="button"
@@ -409,12 +414,14 @@ export function AppShell({
                   >
                     Log in
                   </Link>
-                  <Link
-                    href="/pricing"
+                  <a
+                    href={TOUR_BOOKING_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
                     className="block w-full rounded-xl bg-slate-900 py-2.5 text-center text-sm font-medium text-white hover:bg-slate-800"
                   >
-                    Sign up
-                  </Link>
+                    Schedule a Tour
+                  </a>
                 </div>
               )}
             </div>
