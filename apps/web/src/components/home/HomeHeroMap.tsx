@@ -5,6 +5,7 @@ import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { ISLE_OF_WIGHT_RING } from "@/lib/homeHeroGeometry";
 import {
+  CARROLLTON_FRAME_IDS,
   carrolltonPadding,
   HI_3D_BEARING,
   HI_3D_PITCH,
@@ -182,10 +183,16 @@ export function HomeHeroMap() {
       return { place, ...parts, marker };
     });
 
+    const carrolltonPlaces = [
+      HI_MAP_PLACE,
+      ...HOME_MAP_LANDMARKS.filter((place) => (CARROLLTON_FRAME_IDS as readonly string[]).includes(place.id)),
+    ];
     const carrolltonBounds = new maplibregl.LngLatBounds(
-      placesBounds([HI_MAP_PLACE, ...HOME_MAP_LANDMARKS])[0],
-      placesBounds([HI_MAP_PLACE, ...HOME_MAP_LANDMARKS])[1],
+      placesBounds(carrolltonPlaces)[0],
+      placesBounds(carrolltonPlaces)[1],
     );
+    const phoneHiBounds = new maplibregl.LngLatBounds(HI, HI);
+    phoneHiBounds.extend([-76.520029, 36.928139]);
     const county = countyBounds();
 
     let generation = 0;
@@ -244,6 +251,25 @@ export function HomeHeroMap() {
         item.label.style.top = `${spot.labelY - spot.y}px`;
         item.root.classList.add("is-shown");
       }
+      const frame = container.getBoundingClientRect();
+      for (const item of landmarks) {
+        if (item.label.style.visibility !== "visible") continue;
+        const box = item.label.getBoundingClientRect();
+        const clipped = box.left < frame.left - 0.5 || box.top < frame.top - 0.5
+          || box.right > frame.right + 0.5 || box.bottom > frame.bottom + 0.5;
+        if (clipped) item.label.style.visibility = "hidden";
+      }
+    }
+
+    function measuredCarrolltonPadding() {
+      let group1 = 72;
+      let group2 = 72;
+      for (const item of landmarks) {
+        const width = Math.ceil(item.label.scrollWidth || item.label.offsetWidth || 96);
+        if (item.place.group === 1) group1 = Math.max(group1, width);
+        else if (item.place.id !== "24-seven-storage") group2 = Math.max(group2, width);
+      }
+      return carrolltonPadding(container.clientWidth, container.clientHeight, { group1, group2 });
     }
 
     function hideLandmarks() {
@@ -258,10 +284,24 @@ export function HomeHeroMap() {
 
     function fitCarrollton(duration: number) {
       map.fitBounds(carrolltonBounds, {
-        padding: carrolltonPadding(container.clientWidth, container.clientHeight),
+        padding: measuredCarrolltonPadding(),
         duration,
         pitch: 0,
         bearing: 0,
+        animate: duration > 0,
+        essential: true,
+      });
+    }
+
+    function fitPhoneHi(duration: number) {
+      const storage = landmarks.find((item) => item.place.id === "24-seven-storage");
+      const labelW = Math.ceil(storage?.label.scrollWidth || storage?.label.offsetWidth || 120);
+      map.fitBounds(phoneHiBounds, {
+        padding: { top: 64, bottom: 44, left: 36, right: labelW + 28 },
+        duration,
+        pitch: 0,
+        bearing: 0,
+        maxZoom: 17,
         animate: duration > 0,
         essential: true,
       });
@@ -283,9 +323,8 @@ export function HomeHeroMap() {
         } else if (stop === "carrollton") {
           fitCarrollton(duration);
         } else if (stop === "hi") {
-          const narrow = container.clientWidth < 520;
-          const center: [number, number] = narrow ? [HI[0], HI[1] - 0.0009] : HI;
-          map.easeTo({ center, zoom: HI_ZOOM, pitch: 0, bearing: 0, duration, easing: easeInOut, essential: false });
+          if (container.clientWidth < 520) fitPhoneHi(duration);
+          else map.easeTo({ center: HI, zoom: HI_ZOOM, pitch: 0, bearing: 0, duration, easing: easeInOut, essential: false });
         } else {
           map.easeTo({
             center: HI_3D_CENTER,

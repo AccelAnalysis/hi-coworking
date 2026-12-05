@@ -135,21 +135,44 @@ export type PlacedCallout = {
 /** Hide 24 Seven when its pin would sit under the Hi marker. */
 export const HI_PIN_CLEARANCE_PX = 24;
 
+/** Landmarks that must be inside the Carrollton frame, besides Hi. 24 Seven is optional there. */
+export const CARROLLTON_FRAME_IDS = [
+  "food-lion",
+  "major-league-builders",
+  "bubba-n-franks",
+  "hazelwood-bridge",
+  "dollar-general",
+] as const;
+
 /**
- * Side room for names. Desktop keeps the padding that already frames all six.
- * A short tile scales that room down so fitBounds still has a content box.
+ * Padding so a single-line name can sit beside the outermost pin.
+ * Left is the widest Group 1 pill plus clearance; right is the same for Group 2.
  */
-export function carrolltonPadding(width: number, height: number): { top: number; right: number; bottom: number; left: number } {
-  const framed = { top: 40, right: 112, bottom: 64, left: 124 };
-  if (width - framed.left - framed.right >= 72 && height - framed.top - framed.bottom >= 72) return framed;
-  const side = Math.max(16, Math.floor((width - 72) / 2));
+export function carrolltonPadding(
+  width: number,
+  height: number,
+  labels?: { group1: number; group2: number },
+): { top: number; right: number; bottom: number; left: number } {
+  const group1 = Math.max(72, labels?.group1 ?? 150);
+  const group2 = Math.max(72, labels?.group2 ?? 130);
+  const left = Math.ceil(group1 + 16 + PIN_CLEARANCE);
+  const right = Math.ceil(group2 + 16 + PIN_CLEARANCE);
+  const top = 48;
+  const bottom = 48;
+  const minContent = 36;
+  const maxLeft = Math.max(24, width - minContent - 24);
+  const usedLeft = Math.min(left, maxLeft);
+  const usedRight = Math.min(right, Math.max(24, width - usedLeft - minContent));
   return {
-    top: Math.max(12, Math.min(32, Math.floor(height * 0.1))),
-    right: side,
-    bottom: Math.max(28, Math.min(56, Math.floor(height * 0.18))),
-    left: side,
+    top: Math.min(top, Math.max(16, Math.floor(height * 0.3))),
+    bottom: Math.min(bottom, Math.max(16, Math.floor(height * 0.3))),
+    left: usedLeft,
+    right: usedRight,
   };
 }
+
+/** Space from the coordinate to the outer edge of a pill (pin half + gap). */
+const PIN_CLEARANCE = 20;
 
 const PIN_W = 22;
 const PIN_H = 30;
@@ -176,7 +199,7 @@ function pinOnScreen(x: number, y: number, frame: { width: number; height: numbe
   return x >= EDGE && x <= frame.width - EDGE && y >= PIN_H && y <= frame.height - EDGE;
 }
 
-const MAX_NUDGE = 36;
+const MAX_NUDGE = 120;
 
 function insideFrame(box: { x: number; y: number; w: number; h: number }, frame: { width: number; height: number }): boolean {
   return box.x >= EDGE && box.y >= EDGE && box.x + box.w <= frame.width - EDGE && box.y + box.h <= frame.height - EDGE;

@@ -172,7 +172,7 @@ describe("home map camera", () => {
     expect(mapSource).toMatch(/addEventListener\("blur", \(\) => \{[\s\S]*queueResume\(\)/);
     expect(mapSource).toContain("fitCarrollton");
     expect(mapSource).toContain("carrolltonPadding");
-    expect(mapSource).toContain("HI[1] - 0.0009");
+    expect(mapSource).toContain("fitPhoneHi");
     expect(mapSource).toContain("fill-extrusion");
     expect(mapSource).toContain("HI_3D_PITCH");
     expect(mapSource).not.toContain("text-field");
