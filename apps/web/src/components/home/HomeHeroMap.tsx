@@ -5,7 +5,7 @@ import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { ISLE_OF_WIGHT_RING } from "@/lib/homeHeroGeometry";
 import {
-  CARROLLTON_PIN_ZOOM,
+  carrolltonPadding,
   HI_3D_BEARING,
   HI_3D_PITCH,
   HI_3D_ZOOM,
@@ -106,9 +106,9 @@ function landmarkMarker(place: (typeof HOME_MAP_LANDMARKS)[number]): {
   return { root, button, label };
 }
 
-function framePadding(): maplibregl.PaddingOptions {
-  // Side room keeps names inside the tile. Bottom-left keeps +/- off "Hampton".
-  return { top: 40, right: 112, bottom: 64, left: 124 };
+function countyPadding(): maplibregl.PaddingOptions {
+  // Bottom-left keeps the +/- control off the basemap "Hampton" label.
+  return { top: 16, right: 16, bottom: 54, left: 52 };
 }
 
 /** Look up Carrollton Boulevard so Bubba, 24 Seven, and Dollar General stay in the pitched frame. */
@@ -204,10 +204,12 @@ export function HomeHeroMap() {
       const zoom = map.getZoom();
       container.dataset.zoom = zoom.toFixed(2);
       container.dataset.pitch = String(Math.round(map.getPitch()));
-      const show = reduced() || (pinsWanted && zoom >= CARROLLTON_PIN_ZOOM);
+      const show = pinsWanted || reduced();
       if (!show) {
         for (const item of landmarks) {
+          item.root.classList.remove("is-shown");
           item.root.style.visibility = "hidden";
+          item.label.style.visibility = "hidden";
           item.root.style.pointerEvents = "none";
           item.button.tabIndex = -1;
         }
@@ -235,10 +237,34 @@ export function HomeHeroMap() {
         item.root.style.visibility = on ? "visible" : "hidden";
         item.root.style.pointerEvents = on ? "auto" : "none";
         item.button.tabIndex = on ? 0 : -1;
-        if (!spot?.visible) continue;
+        if (!on) item.root.classList.remove("is-shown");
+        item.label.style.visibility = on && spot?.labelVisible ? "visible" : "hidden";
+        if (!on || !spot?.labelVisible) continue;
         item.label.style.left = `${spot.labelX - spot.x}px`;
         item.label.style.top = `${spot.labelY - spot.y}px`;
+        item.root.classList.add("is-shown");
       }
+    }
+
+    function hideLandmarks() {
+      pinsWanted = false;
+      layoutPins();
+    }
+
+    function revealLandmarks() {
+      pinsWanted = true;
+      layoutPins();
+    }
+
+    function fitCarrollton(duration: number) {
+      map.fitBounds(carrolltonBounds, {
+        padding: carrolltonPadding(container.clientWidth, container.clientHeight),
+        duration,
+        pitch: 0,
+        bearing: 0,
+        animate: duration > 0,
+        essential: true,
+      });
     }
 
     function fly(stop: HomeMapStop, duration: number, gen: number): Promise<void> {
@@ -251,13 +277,15 @@ export function HomeHeroMap() {
           map.off("idle", finish);
           resolve();
         };
-        const padding = framePadding();
+        const padding = countyPadding();
         if (stop === "county") {
           map.fitBounds(county, { padding, duration, pitch: 0, bearing: 0, animate: duration > 0, essential: false });
         } else if (stop === "carrollton") {
-          map.fitBounds(carrolltonBounds, { padding, duration, pitch: 0, bearing: 0, animate: duration > 0, essential: false });
+          fitCarrollton(duration);
         } else if (stop === "hi") {
-          map.easeTo({ center: HI, zoom: HI_ZOOM, pitch: 0, bearing: 0, duration, easing: easeInOut, essential: false });
+          const narrow = container.clientWidth < 520;
+          const center: [number, number] = narrow ? [HI[0], HI[1] - 0.0009] : HI;
+          map.easeTo({ center, zoom: HI_ZOOM, pitch: 0, bearing: 0, duration, easing: easeInOut, essential: false });
         } else {
           map.easeTo({
             center: HI_3D_CENTER,
@@ -293,11 +321,18 @@ export function HomeHeroMap() {
         const timing = HOME_MAP_TIMING[stop];
         const duration = firstCounty && stop === "county" ? 0 : timing.flightMs;
         firstCounty = false;
-        pinsWanted = stop !== "county";
-        layoutPins();
+        if (stop !== "hi") hideLandmarks();
         await fly(stop, duration, gen);
         if (gen !== generation || reduced() || !onScreen || document.hidden || interacting) return;
-        layoutPins();
+        if (stop === "carrollton") {
+          map.stop();
+          fitCarrollton(0);
+          await wait(60, gen);
+          if (gen !== generation) return;
+          revealLandmarks();
+        } else if (stop === "hi") {
+          layoutPins();
+        }
         await wait(timing.holdMs, gen);
         if (gen !== generation || reduced() || !onScreen || document.hidden || interacting) return;
         index = (index + 1) % HOME_MAP_STOPS.length;
@@ -307,11 +342,10 @@ export function HomeHeroMap() {
     function showStatic() {
       generation += 1;
       map.stop();
-      pinsWanted = true;
       container.dataset.motion = "static";
       container.dataset.paused = "no";
-      map.fitBounds(carrolltonBounds, { padding: framePadding(), pitch: 0, bearing: 0, animate: false, duration: 0, essential: true });
-      map.once("idle", () => layoutPins());
+      fitCarrollton(0);
+      map.once("idle", () => revealLandmarks());
     }
 
     function startLoop() {
@@ -439,7 +473,7 @@ export function HomeHeroMap() {
       ready = true;
       if (reduced()) showStatic();
       else {
-        map.fitBounds(county, { padding: framePadding(), animate: false, duration: 0 });
+        map.fitBounds(county, { padding: countyPadding(), animate: false, duration: 0 });
         pinsWanted = false;
         layoutPins();
         startLoop();

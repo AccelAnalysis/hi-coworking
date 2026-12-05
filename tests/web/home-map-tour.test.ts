@@ -9,6 +9,7 @@ import {
   HOME_MAP_LANDMARKS,
   HOME_MAP_STOPS,
   HOME_MAP_TIMING,
+  carrolltonPadding,
   placeLandmarkCallouts,
 } from "../../apps/web/src/lib/homeMapPlaces";
 
@@ -43,8 +44,15 @@ describe("home map landmarks", () => {
     ];
     const placed = placeLandmarkCallouts(points, hi, { width: 860, height: 520 });
     expect(placed.find((item) => item.id === "off-screen")?.visible).toBe(false);
-    const shown = placed.filter((item) => item.visible);
-    expect(shown).toHaveLength(6);
+    const shown = placed.filter((item) => item.visible && item.labelVisible);
+    expect(shown.map((item) => item.id)).toEqual(expect.arrayContaining([
+      "food-lion",
+      "major-league-builders",
+      "bubba-n-franks",
+      "hazelwood-bridge",
+      "dollar-general",
+      "24-seven-storage",
+    ]));
     for (const item of shown) {
       const source = points.find((point) => point.id === item.id)!;
       expect(item.x).toBe(source.x);
@@ -66,6 +74,21 @@ describe("home map landmarks", () => {
       }
     }
   });
+
+  it("hides a name that cannot sit beside its pin, and hides 24 Seven under Hi", () => {
+    const edge = placeLandmarkCallouts([
+      { id: "hazelwood-bridge", x: 300, y: 180, group: 2, labelW: 140, labelH: 24 },
+    ], { x: 40, y: 40 }, { width: 320, height: 220 });
+    expect(edge[0].visible).toBe(true);
+    expect(edge[0].labelVisible).toBe(false);
+    expect(edge[0].x).toBe(300);
+
+    const buried = placeLandmarkCallouts([
+      { id: "24-seven-storage", x: 108, y: 106, group: 2, labelW: 120, labelH: 24 },
+    ], { x: 100, y: 100 }, { width: 400, height: 320 });
+    expect(buried[0].visible).toBe(false);
+    expect(buried[0].labelVisible).toBe(false);
+  });
 });
 
 function mercY(lat: number) {
@@ -75,7 +98,7 @@ function mercY(lat: number) {
 
 /** Approximate MapLibre fitBounds for the Carrollton padding used by the tile. */
 function carrolltonScreen(width: number, height: number) {
-  const pad = { top: 40, right: 112, bottom: 64, left: 124 };
+  const pad = carrolltonPadding(width, height);
   const places = [HI_MAP_PLACE, ...HOME_MAP_LANDMARKS];
   const xs = places.map((place) => (place.lng + 180) / 360);
   const ys = places.map((place) => mercY(place.lat));
@@ -109,8 +132,8 @@ describe("Carrollton framing", () => {
       return { id: place.id, x: spot.x, y: spot.y, group: place.group, labelW, labelH: 24 };
     });
     const placed = placeLandmarkCallouts(points, hi, { width, height });
-    expect(placed.every((item) => item.visible)).toBe(true);
-    const boxes = placed.map((item) => ({ id: item.id, x: item.labelX, y: item.labelY, w: item.labelW, h: item.labelH }));
+    const boxes = placed.filter((item) => item.labelVisible).map((item) => ({ id: item.id, x: item.labelX, y: item.labelY, w: item.labelW, h: item.labelH }));
+    expect(boxes.length).toBeGreaterThanOrEqual(width >= 520 ? 5 : 3);
     for (let i = 0; i < boxes.length; i += 1) {
       for (let j = i + 1; j < boxes.length; j += 1) {
         const a = boxes[i];
@@ -133,6 +156,7 @@ describe("home map camera", () => {
     expect(HI_3D_ZOOM).toBeLessThan(HI_ZOOM);
     expect(HI_3D_PITCH).toBeGreaterThanOrEqual(55);
     expect(HI_3D_PITCH).toBeLessThanOrEqual(60);
+    expect(HOME_MAP_TIMING.carrollton.holdMs).toBe(3000);
     expect(HOME_MAP_TIMING.county.flightMs).toBeGreaterThan(0);
     expect(CARROLLTON_PIN_ZOOM).toBeGreaterThan(10);
     expect(mapSource).toContain("prefers-reduced-motion: reduce");
@@ -146,6 +170,9 @@ describe("home map camera", () => {
     expect(mapSource).toContain('addEventListener("focus"');
     expect(mapSource).toMatch(/addEventListener\("focus", \(\) => \{[\s\S]*pauseForInteraction\(\)/);
     expect(mapSource).toMatch(/addEventListener\("blur", \(\) => \{[\s\S]*queueResume\(\)/);
+    expect(mapSource).toContain("fitCarrollton");
+    expect(mapSource).toContain("carrolltonPadding");
+    expect(mapSource).toContain("HI[1] - 0.0009");
     expect(mapSource).toContain("fill-extrusion");
     expect(mapSource).toContain("HI_3D_PITCH");
     expect(mapSource).not.toContain("text-field");
@@ -153,8 +180,12 @@ describe("home map camera", () => {
     expect(readFileSync("apps/web/src/app/HomePage.tsx", "utf8")).toContain("lg:text-5xl");
     expect(readFileSync("apps/web/src/app/HomePage.tsx", "utf8")).not.toContain("lg:text-7xl");
     const css = readFileSync("apps/web/src/app/globals.css", "utf8");
-    expect(css).toContain("-webkit-backdrop-filter: blur(10px)");
-    expect(css).toContain("backdrop-filter: blur(10px)");
+    expect(css).toContain("white-space: nowrap");
+    expect(css).not.toContain("max-width: 9em");
+    expect(css).toContain("-webkit-backdrop-filter: blur(14px) saturate(160%)");
+    expect(css).toContain("backdrop-filter: blur(14px) saturate(160%)");
+    expect(css).toContain("rgba(214, 220, 238, 0.4)");
+    expect(css).toContain("inset 0 1px 0 rgba(255, 255, 255, 0.7)");
     expect(css).toContain("background-color: #ffffff");
     const home = readFileSync("apps/web/src/app/HomePage.tsx", "utf8");
     expect(home).toContain("max-w-7xl");
