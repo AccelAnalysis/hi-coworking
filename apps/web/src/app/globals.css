@@ -60,6 +60,32 @@ body.sayhi-brand .font-display {
   max-width: none;
 }
 
+.home-landmark-label {
+  position: absolute;
+  z-index: 2;
+  display: block;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  background-color: #ffffff;
+  color: #101D4B;
+  font-family: var(--font-dm-sans), "DM Sans", sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 6px 16px rgba(16, 29, 75, 0.16);
+}
+
+@supports ((backdrop-filter: blur(8px)) or (-webkit-backdrop-filter: blur(8px))) {
+  .home-landmark-label {
+    background-color: rgba(255, 255, 255, 0.72);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+  }
+}
+
 ::selection {
   background-color: #a7f3d0; /* emerald-200 */
   color: #064e3b; /* emerald-900 */

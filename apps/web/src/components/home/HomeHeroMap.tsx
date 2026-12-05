@@ -6,12 +6,16 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { ISLE_OF_WIGHT_RING } from "@/lib/homeHeroGeometry";
 import {
   CARROLLTON_PIN_ZOOM,
+  HI_3D_BEARING,
+  HI_3D_PITCH,
+  HI_3D_ZOOM,
   HI_MAP_PLACE,
+  HI_ZOOM,
   HOME_MAP_LANDMARKS,
   HOME_MAP_STOPS,
   HOME_MAP_TIMING,
+  placeLandmarkCallouts,
   placesBounds,
-  visibleLandmarkIds,
   type HomeMapStop,
 } from "@/lib/homeMapPlaces";
 
@@ -22,8 +26,6 @@ export const OPENFREEMAP_LIGHT_STYLE = "https://tiles.openfreemap.org/styles/pos
 const MAPLIBRE_WORKER_URL = "/vendor/maplibre-gl-worker.mjs";
 
 const HI: [number, number] = [HI_MAP_PLACE.lng, HI_MAP_PLACE.lat];
-const HI_ZOOM = 16.3;
-const GROUP_TWO_DELAY_MS = 480;
 
 const TEARDROP = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 36" width="22" height="30" aria-hidden="true" focusable="false" style="display:block;width:22px;height:30px;max-width:none">
   <path fill="#101D4B" d="M12 1.2C6.1 1.2 1.4 5.9 1.4 11.8 1.4 19.6 12 34.6 12 34.6s10.6-15 10.6-22.8C22.6 5.9 17.9 1.2 12 1.2z"/>
@@ -65,12 +67,42 @@ function pinElement(): HTMLImageElement {
   return img;
 }
 
-function landmarkMarker(place: (typeof HOME_MAP_LANDMARKS)[number]): { root: HTMLDivElement; button: HTMLButtonElement; label: HTMLSpanElement } {
+function landmarkMarker(place: (typeof HOME_MAP_LANDMARKS)[number]): {
+  root: HTMLDivElement;
+  button: HTMLButtonElement;
+  label: HTMLSpanElement;
+  leader: SVGLineElement;
+} {
   const root = document.createElement("div");
   root.className = "home-landmark";
   root.dataset.place = place.id;
   root.dataset.group = String(place.group);
+  root.style.position = "absolute";
+  root.style.width = "0";
+  root.style.height = "0";
+  root.style.overflow = "visible";
   root.style.zIndex = "1";
+
+  const leaderSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  leaderSvg.setAttribute("class", "home-landmark-leader");
+  leaderSvg.style.position = "absolute";
+  leaderSvg.style.left = "0";
+  leaderSvg.style.top = "0";
+  leaderSvg.style.overflow = "visible";
+  leaderSvg.style.pointerEvents = "none";
+  const leader = document.createElementNS("http://www.w3.org/2000/svg", "line");
+  leader.setAttribute("x1", "0");
+  leader.setAttribute("y1", "0");
+  leader.setAttribute("stroke", "#101D4B");
+  leader.setAttribute("stroke-width", "1.25");
+  leaderSvg.appendChild(leader);
+  const dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+  dot.setAttribute("cx", "0");
+  dot.setAttribute("cy", "0");
+  dot.setAttribute("r", "2.4");
+  dot.setAttribute("fill", "#101D4B");
+  leaderSvg.appendChild(dot);
+  root.appendChild(leaderSvg);
 
   const button = document.createElement("button");
   button.type = "button";
@@ -78,42 +110,21 @@ function landmarkMarker(place: (typeof HOME_MAP_LANDMARKS)[number]): { root: HTM
   button.dataset.place = place.id;
   button.dataset.group = String(place.group);
   button.setAttribute("aria-label", place.ariaLabel);
-  button.setAttribute("aria-expanded", "false");
+  button.style.position = "absolute";
   button.style.width = "22px";
   button.style.height = "30px";
   button.style.padding = "0";
   button.style.border = "0";
   button.style.background = "transparent";
   button.style.cursor = "pointer";
-  button.style.position = "relative";
-  button.style.display = "block";
   button.innerHTML = TEARDROP;
 
   const label = document.createElement("span");
   label.className = "home-landmark-label";
   label.textContent = place.name;
-  label.style.position = "absolute";
-  label.style.left = "50%";
-  label.style.top = "100%";
-  label.style.transform = "translateX(-50%)";
-  label.style.marginTop = "3px";
-  label.style.padding = "2px 7px";
-  label.style.borderRadius = "999px";
-  label.style.background = "#ffffff";
-  label.style.color = "#101D4B";
-  label.style.border = "1px solid #C5CADB";
-  label.style.fontFamily = 'var(--font-dm-sans), "DM Sans", sans-serif';
-  label.style.fontSize = "12px";
-  label.style.fontWeight = "600";
-  label.style.lineHeight = "1.25";
-  label.style.whiteSpace = "nowrap";
-  label.style.boxShadow = "0 1px 2px rgba(16, 29, 75, 0.18)";
-  label.style.pointerEvents = "none";
-  label.style.display = "none";
-  label.style.zIndex = "2";
-  button.appendChild(label);
   root.appendChild(button);
-  return { root, button, label };
+  root.appendChild(label);
+  return { root, button, label, leader };
 }
 
 function framePadding(): maplibregl.PaddingOptions {
@@ -123,6 +134,28 @@ function framePadding(): maplibregl.PaddingOptions {
 
 function easeInOut(t: number): number {
   return t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
+}
+
+/** OpenFreeMap positron includes an OpenMapTiles `building` fill. Extrude it for the pitched stop. */
+function addBuildingExtrusions(map: maplibregl.Map) {
+  if (map.getLayer("hi-buildings-3d")) return;
+  const layers = map.getStyle().layers ?? [];
+  const building = layers.find((layer) => layer.type === "fill" && layer["source-layer"] === "building" && "source" in layer && layer.source);
+  if (!building || !("source" in building) || !building.source) return;
+  const before = layers.find((layer) => layer.type === "symbol")?.id;
+  map.addLayer({
+    id: "hi-buildings-3d",
+    type: "fill-extrusion",
+    source: building.source,
+    "source-layer": "building",
+    minzoom: 15,
+    paint: {
+      "fill-extrusion-color": "#e6e9f2",
+      "fill-extrusion-height": ["coalesce", ["get", "render_height"], ["get", "height"], 6],
+      "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], ["get", "min_height"], 0],
+      "fill-extrusion-opacity": 0.88,
+    },
+  }, before);
 }
 
 /** Contained map under the home actions. Touch swipes and the wheel scroll the page. */
@@ -163,7 +196,7 @@ export function HomeHeroMap() {
     const hiMarker = new maplibregl.Marker({ element: pinElement(), anchor: "bottom" }).setLngLat(HI).addTo(map);
     const landmarks = HOME_MAP_LANDMARKS.map((place) => {
       const parts = landmarkMarker(place);
-      const marker = new maplibregl.Marker({ element: parts.root, anchor: "bottom" }).setLngLat([place.lng, place.lat]).addTo(map);
+      const marker = new maplibregl.Marker({ element: parts.root, anchor: "center" }).setLngLat([place.lng, place.lat]).addTo(map);
       return { place, ...parts, marker };
     });
 
@@ -180,55 +213,9 @@ export function HomeHeroMap() {
     let onScreen = true;
     let interacting = false;
     let pinsWanted = false;
-    let group2Ready = false;
     let resumeTimer = 0;
-    let groupTimer = 0;
-    const openLabels = new Set<string>();
 
     const reduced = () => motionQuery.matches;
-
-    function setLabel(placeId: string, open: boolean) {
-      const found = landmarks.find((item) => item.place.id === placeId);
-      if (!found) return;
-      if (open) openLabels.add(placeId);
-      else openLabels.delete(placeId);
-      found.label.style.display = open ? "block" : "none";
-      found.button.setAttribute("aria-expanded", open ? "true" : "false");
-    }
-
-    function closeLabels(except?: string) {
-      for (const id of [...openLabels]) {
-        if (id !== except) setLabel(id, false);
-      }
-    }
-
-    function placeLabel(item: (typeof landmarks)[number], point: { x: number; y: number }) {
-      const width = container.clientWidth;
-      const height = container.clientHeight;
-      item.label.style.top = "";
-      item.label.style.bottom = "";
-      item.label.style.marginTop = "";
-      item.label.style.marginBottom = "";
-      item.label.style.left = "50%";
-      item.label.style.right = "";
-      item.label.style.transform = "translateX(-50%)";
-      if (point.y > height - 56) {
-        item.label.style.top = "auto";
-        item.label.style.bottom = "100%";
-        item.label.style.marginBottom = "3px";
-      } else {
-        item.label.style.top = "100%";
-        item.label.style.marginTop = "3px";
-      }
-      if (point.x < 88) {
-        item.label.style.left = "0";
-        item.label.style.transform = "none";
-      } else if (point.x > width - 88) {
-        item.label.style.left = "auto";
-        item.label.style.right = "0";
-        item.label.style.transform = "none";
-      }
-    }
 
     function layoutPins() {
       if (!map.isStyleLoaded()) return;
@@ -237,28 +224,38 @@ export function HomeHeroMap() {
       const show = reduced() || (pinsWanted && zoom >= CARROLLTON_PIN_ZOOM);
       const points = landmarks.map((item) => {
         const projected = map.project([item.place.lng, item.place.lat]);
-        return { id: item.place.id, x: projected.x, y: projected.y, group: item.place.group };
+        const width = Math.max(72, item.label.offsetWidth || 96);
+        const height = Math.max(22, item.label.offsetHeight || 24);
+        return {
+          id: item.place.id,
+          x: projected.x,
+          y: projected.y,
+          group: item.place.group,
+          labelW: width,
+          labelH: height,
+        };
       });
-      const visible = new Set(show ? visibleLandmarkIds(points, hiPx) : []);
+      const placed = new Map(placeLandmarkCallouts(points, hiPx, {
+        width: container.clientWidth,
+        height: container.clientHeight,
+      }).map((item) => [item.id, item]));
       for (const item of landmarks) {
-        const point = points.find((entry) => entry.id === item.place.id)!;
-        const groupOk = item.place.group === 1 || group2Ready || reduced();
-        const on = visible.has(item.place.id) && groupOk;
-        item.root.style.visibility = on ? "visible" : "hidden";
-        item.root.style.pointerEvents = on ? "auto" : "none";
-        item.button.tabIndex = on ? 0 : -1;
-        if (!on) setLabel(item.place.id, false);
-        else placeLabel(item, point);
+        const spot = placed.get(item.place.id);
+        item.root.style.visibility = show && spot ? "visible" : "hidden";
+        item.root.style.pointerEvents = show ? "auto" : "none";
+        item.button.tabIndex = show ? 0 : -1;
+        if (!spot) continue;
+        const dx = spot.pinX - spot.anchorX;
+        const dy = spot.pinY - spot.anchorY;
+        item.button.style.left = `${dx - 11}px`;
+        item.button.style.top = `${dy - 30}px`;
+        item.label.style.left = `${spot.labelX - spot.anchorX}px`;
+        item.label.style.top = `${spot.labelY - spot.anchorY}px`;
+        item.leader.setAttribute("x2", String(dx));
+        item.leader.setAttribute("y2", String(dy));
+        const leaderSvg = item.leader.parentElement as SVGSVGElement | null;
+        if (leaderSvg) leaderSvg.style.visibility = Math.hypot(dx, dy) > 8 ? "visible" : "hidden";
       }
-    }
-
-    function revealGroupTwo() {
-      window.clearTimeout(groupTimer);
-      group2Ready = false;
-      groupTimer = window.setTimeout(() => {
-        group2Ready = true;
-        layoutPins();
-      }, reduced() ? 0 : GROUP_TWO_DELAY_MS);
     }
 
     function fly(stop: HomeMapStop, duration: number, gen: number): Promise<void> {
@@ -273,11 +270,21 @@ export function HomeHeroMap() {
         };
         const padding = framePadding();
         if (stop === "county") {
-          map.fitBounds(county, { padding, duration, animate: duration > 0, essential: false });
+          map.fitBounds(county, { padding, duration, pitch: 0, bearing: 0, animate: duration > 0, essential: false });
         } else if (stop === "carrollton") {
-          map.fitBounds(carrolltonBounds, { padding, duration, animate: duration > 0, essential: false });
+          map.fitBounds(carrolltonBounds, { padding, duration, pitch: 0, bearing: 0, animate: duration > 0, essential: false });
+        } else if (stop === "hi") {
+          map.easeTo({ center: HI, zoom: HI_ZOOM, pitch: 0, bearing: 0, duration, easing: easeInOut, essential: false });
         } else {
-          map.easeTo({ center: HI, zoom: HI_ZOOM, duration, easing: easeInOut, essential: false });
+          map.easeTo({
+            center: HI,
+            zoom: HI_3D_ZOOM,
+            pitch: HI_3D_PITCH,
+            bearing: HI_3D_BEARING,
+            duration,
+            easing: easeInOut,
+            essential: false,
+          });
         }
         if (duration === 0) map.once("idle", finish);
         else map.once("moveend", finish);
@@ -304,8 +311,6 @@ export function HomeHeroMap() {
         const duration = firstCounty && stop === "county" ? 0 : timing.flightMs;
         firstCounty = false;
         pinsWanted = stop !== "county";
-        if (stop === "carrollton") revealGroupTwo();
-        if (stop === "county") group2Ready = false;
         layoutPins();
         await fly(stop, duration, gen);
         if (gen !== generation || reduced() || !onScreen || document.hidden || interacting) return;
@@ -320,10 +325,9 @@ export function HomeHeroMap() {
       generation += 1;
       map.stop();
       pinsWanted = true;
-      group2Ready = true;
       container.dataset.motion = "static";
       container.dataset.paused = "no";
-      map.fitBounds(carrolltonBounds, { padding: framePadding(), animate: false, duration: 0 });
+      map.fitBounds(carrolltonBounds, { padding: framePadding(), pitch: 0, bearing: 0, animate: false, duration: 0 });
       layoutPins();
     }
 
@@ -351,10 +355,6 @@ export function HomeHeroMap() {
       window.clearTimeout(resumeTimer);
       resumeTimer = window.setTimeout(() => {
         interacting = false;
-        if (openLabels.size > 0) {
-          queueResume();
-          return;
-        }
         startLoop();
       }, 1400);
     }
@@ -362,28 +362,12 @@ export function HomeHeroMap() {
     for (const item of landmarks) {
       item.button.addEventListener("click", (event) => {
         event.stopPropagation();
-        const open = !openLabels.has(item.place.id);
-        closeLabels();
-        setLabel(item.place.id, open);
         pauseForInteraction();
-        if (!open && document.activeElement !== item.button) queueResume();
-      });
-      item.button.addEventListener("pointerenter", () => {
-        if (coarse) return;
-        closeLabels(item.place.id);
-        setLabel(item.place.id, true);
-      });
-      item.button.addEventListener("pointerleave", () => {
-        if (coarse) return;
-        setLabel(item.place.id, false);
       });
       item.button.addEventListener("focus", () => {
-        closeLabels(item.place.id);
-        setLabel(item.place.id, true);
         pauseForInteraction();
       });
       item.button.addEventListener("blur", () => {
-        setLabel(item.place.id, false);
         queueResume();
       });
     }
@@ -467,6 +451,7 @@ export function HomeHeroMap() {
         source: "iow-county",
         paint: { "line-color": "#101D4B", "line-width": 2 },
       });
+      addBuildingExtrusions(map);
       ready = true;
       if (reduced()) showStatic();
       else {
@@ -480,7 +465,6 @@ export function HomeHeroMap() {
     return () => {
       generation += 1;
       window.clearTimeout(resumeTimer);
-      window.clearTimeout(groupTimer);
       observer.disconnect();
       visibility.disconnect();
       document.removeEventListener("visibilitychange", onVisibility);
@@ -493,7 +477,7 @@ export function HomeHeroMap() {
 
   return (
     <div data-testid="home-map-tile">
-      <div className="relative h-64 w-full overflow-hidden rounded-2xl border border-[#C5CADB] bg-[#eef0f6] md:h-80">
+      <div className="relative h-64 w-full overflow-hidden rounded-2xl border border-[#C5CADB] bg-[#eef0f6] md:h-80 lg:h-[560px]">
         <div ref={ref} className="hi-map-tile absolute inset-0 h-full w-full" />
       </div>
       <p className="mt-2 text-xs text-slate-500">
