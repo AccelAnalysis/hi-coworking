@@ -67,12 +67,12 @@ const price = (plan: DeskPricingPlan, resourceId: string, hours: number, include
   priceDeskSegments({ plan, segments: [{ resourceId, hours }], includedHoursRemaining: included });
 
 describe("membership plans and live Stripe prices", () => {
-  it("defines SayHi Connect $69, Coworking Member $159, Coworking Plus $289 with live price ids", () => {
+  it("defines Coworking Connect $69, Coworking Member $159, Coworking Plus $289 with live price ids", () => {
     for (const tiers of [FUNCTIONS_TIERS, shared.MEMBERSHIP_TIERS]) {
       const byId = Object.fromEntries(tiers.map((tier) => [tier.id, tier]));
-      expect(byId.virtual).toMatchObject({ name: "SayHi Connect", amountCents: 6900, includedHoursPerMonth: 0, bookingWindowDays: 14, stripePriceId: LIVE.virtual, stripeLookupKey: "hic_sayhi_connect_monthly", overageDiscountPercent: 0 });
-      expect(byId.coworking).toMatchObject({ name: "Coworking Member", amountCents: 15900, includedHoursPerMonth: 36, bookingWindowDays: 90, stripePriceId: LIVE.coworking, stripeLookupKey: "hic_coworking_member_monthly", overageDiscountPercent: 20, includedSeatTiers: ["basic", "window"] });
-      expect(byId.coworking_plus).toMatchObject({ name: "Coworking Plus", amountCents: 28900, includedHoursPerMonth: 54, bookingWindowDays: 90, stripePriceId: LIVE.coworking_plus, stripeLookupKey: "hic_coworking_plus_monthly", overageDiscountPercent: 30, includedSeatTiers: ["basic", "window", "equipped"] });
+      expect(byId.virtual).toMatchObject({ name: "Coworking Connect", amountCents: 6900, includedHoursPerMonth: 10, bookingWindowDays: 14, stripePriceId: LIVE.virtual, stripeLookupKey: "hic_sayhi_connect_monthly", overageDiscountPercent: 10, includedSeatTiers: ["basic", "window", "equipped"] });
+      expect(byId.coworking).toMatchObject({ name: "Coworking Member", amountCents: 15900, includedHoursPerMonth: 20, bookingWindowDays: 30, stripePriceId: LIVE.coworking, stripeLookupKey: "hic_coworking_member_monthly", overageDiscountPercent: 20, includedSeatTiers: ["basic", "window"] });
+      expect(byId.coworking_plus).toMatchObject({ name: "Coworking Plus", amountCents: 28900, includedHoursPerMonth: 30, bookingWindowDays: 10000, stripePriceId: LIVE.coworking_plus, stripeLookupKey: "hic_coworking_plus_monthly", overageDiscountPercent: 30, includedSeatTiers: ["basic", "window", "equipped"] });
       for (const id of Object.keys(LEGACY) as Array<keyof typeof LEGACY>) {
         expect(byId[id].legacyStripePriceIds).toEqual([LEGACY[id]]);
       }
@@ -105,24 +105,32 @@ describe("membership plans and live Stripe prices", () => {
     expect(getTierByPriceId("")).toBeUndefined();
   });
 
-  it("retires Virtual Office / Virtual Plus wording and promises Accel Procurement Growth (not Founders) on every plan", () => {
+  it("names the plans without Accel Procurement or retired virtual-plan wording", () => {
     for (const tier of [...FUNCTIONS_TIERS, ...shared.MEMBERSHIP_TIERS]) {
-      expect(`${tier.name} ${tier.features.join(" ")}`).not.toMatch(/Virtual Office|Virtual Plus/);
-    }
-    for (const tier of [...FUNCTIONS_TIERS, ...shared.MEMBERSHIP_TIERS]) {
-      expect(tier.features).toContain("Accel Procurement Growth included");
+      expect(`${tier.name} ${tier.features.join(" ")}`).not.toMatch(/Virtual Office|Virtual Plus|Accel Procurement|SayHi Connect/);
       expect(tier.features.join(" ")).not.toMatch(/Founders/);
     }
-    for (const tier of shared.MEMBERSHIP_TIERS) expect(tier.includesApGrowth).toBe(true);
-    expect(getTierById("virtual")!.features.join(" ")).toMatch(/No mail service/);
+    for (const tier of shared.MEMBERSHIP_TIERS) expect(tier.includesApGrowth).toBe(false);
+    expect(getTierById("virtual")!.features).toEqual([
+      "10% off regular rates",
+      "Book up to 14 days ahead",
+      "10 included hours",
+      "Access to SayHi Free Events",
+    ]);
+    expect(getTierById("coworking_plus")!.features).toContain("No limit on booking ahead");
+    expect(getTierById("coworking_plus")!.features).toContain("Exclusive Event Access");
   });
 
-  it("gives only Member and Plus desk-plan pricing; SayHi Connect books at guest rates", () => {
-    expect(getDeskMembershipTierById("virtual")).toBeUndefined();
-    expect(deskPricingPlanFor("virtual")).toBe("guest");
+  it("prices Coworking Connect at 10% off with included hours, and Member and Plus on their plans", () => {
+    expect(getDeskMembershipTierById("virtual")?.id).toBe("virtual");
+    expect(deskPricingPlanFor("virtual")).toBe("connect");
+    expect(shared.deskPricingPlanFor("virtual")).toBe("connect");
     expect(deskPricingPlanFor(undefined)).toBe("guest");
     expect(deskPricingPlanFor("coworking")).toBe("member");
     expect(deskPricingPlanFor("coworking_plus")).toBe("plus");
+    expect(price("connect", "seat-1", 1, 0).subtotalCents).toBe(1575);
+    expect(price("connect", "seat-1", 1, 10).subtotalCents).toBe(0);
+    expect(shared.priceDeskSegments({ plan: "connect", segments: [{ resourceId: "seat-1", hours: 1 }], includedHoursRemaining: 0 }).subtotalCents).toBe(1575);
   });
 });
 
@@ -375,7 +383,7 @@ describe("no stale pricing in active surfaces", () => {
       const source = readFileSync(file, "utf8");
       expect(source, file).not.toMatch(/GUEST_DAILY_CAP_CENTS|dailyCapCents|11500|CONFERENCE_ROOM_HOURLY_RATE_CENTS|hourlyRateCents: 9900/);
       expect(source, file).not.toMatch(/Virtual Office|Virtual Plus/);
-      expect(source, file).not.toMatch(/includedHoursPerMonth: (10|15),/);
+      expect(source, file).not.toMatch(/includedHoursPerMonth: 15,/);
       expect(source, file).not.toMatch(/amountCents: (4900|12900|19900),/);
     }
   });

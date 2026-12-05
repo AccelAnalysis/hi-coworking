@@ -9,7 +9,7 @@ import {
 } from "./bookingPolicy";
 import { getPayment, updatePaymentStatus } from "./payments/ledger";
 import { StripeProvider } from "./payments/stripeProvider";
-import { GUEST_BOOKING_WINDOW_DAYS, getTierById } from "./payments/stripeConfig";
+import { GUEST_BOOKING_WINDOW_DAYS, getTierById, isUnlimitedBookingWindow } from "./payments/stripeConfig";
 import { createAccessGrant, revokeAccessGrant, seamApiKey } from "./access";
 import { bookingHoursViolation } from "./bookingOperatingCalendar";
 
@@ -924,7 +924,7 @@ export async function rescheduleBookingCore(input: RescheduleBookingInput) {
       );
     }
     const horizonDays = await bookingWindowDays(booking.userId);
-    if (start > Date.now() + horizonDays * DAY_MS) {
+    if (!isUnlimitedBookingWindow(horizonDays) && start > Date.now() + horizonDays * DAY_MS) {
       throw new HttpsError(
         "failed-precondition",
         `That date is outside your ${horizonDays}-day booking window.`,

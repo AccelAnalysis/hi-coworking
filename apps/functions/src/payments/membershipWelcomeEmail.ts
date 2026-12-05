@@ -17,7 +17,7 @@ import {
   ResendEmailProvider,
   type EmailProvider,
 } from "../providers/emailProvider";
-import { getTierById, type MembershipTier } from "./stripeConfig";
+import { bookingAheadLabel, getTierById, type MembershipTier } from "./stripeConfig";
 import type { WebhookResult } from "./types";
 import { EMAIL_BODY_FONT, EMAIL_BUTTON_STYLE, EMAIL_HEADLINE_FONT, EMAIL_LOGO_HTML, EMAIL_NAVY } from "./emailBrand";
 
@@ -51,22 +51,12 @@ function money(cents: number): string {
   return Number.isInteger(dollars) ? `$${dollars}` : `$${dollars.toFixed(2)}`;
 }
 
-/** Plan-specific lines, all derived from MEMBERSHIP_TIERS in stripeConfig.ts. */
+/** Plan-specific lines, taken from the plan's customer feature list. */
 export function planHighlights(tier: MembershipTier): string[] {
-  const lines: string[] = [];
-  if (tier.includedHoursPerMonth > 0) {
-    const seats = tier.includedSeatTiers.includes("equipped")
-      ? "Basic, Window sit-stand, and Equipped desks"
-      : "Basic and Window sit-stand desks";
-    lines.push(`${tier.includedHoursPerMonth} desk hours included every month on ${seats}`);
-    lines.push(`Extra desk time at ${tier.overageDiscountPercent}% off guest rates, never more than the half-day or day price`);
-    lines.push("Wi-Fi and shared amenities when you work from the space");
-  } else {
-    lines.push(`Book any open desk at guest rates, from ${money(tier.extraHourlyRateCents)}/hr. Half-day and full-day caps apply automatically`);
-    lines.push("Wi-Fi and shared amenities whenever you book a desk");
+  const lines = [...tier.features];
+  if (!lines.some((line) => line === bookingAheadLabel(tier.bookingWindowDays))) {
+    lines.push(bookingAheadLabel(tier.bookingWindowDays));
   }
-  lines.push(`Book up to ${tier.bookingWindowDays} days ahead`);
-  lines.push("Accel Procurement Growth is included. To set it up, open My Hi and choose to share your details with Accel Analysis");
   return lines;
 }
 

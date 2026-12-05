@@ -4,7 +4,7 @@ import { publicPageMetadata } from "@/lib/publicSite";
 export const metadata: Metadata = publicPageMetadata({
   title: "Membership and prices | Hi Coworking",
   description:
-    "SayHi Connect is $69 a month, Coworking Member is $159 a month, and Coworking Plus is $289 a month. Half-day desks from $29.",
+    "Coworking Connect is $69 a month, Coworking Member is $159 a month, and Coworking Plus is $289 a month. Half-day desks from $29.",
   path: "/pricing",
 });
 

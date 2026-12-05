@@ -106,7 +106,8 @@ describe("membership welcome email copy", () => {
         expect(body).toContain("update your payment method, view invoices, change your plan, or cancel");
         expect(body).toContain("Manage membership &");
         expect(body).toContain("Hi Jordan,");
-        expect(body).toContain(`Book up to ${tier.bookingWindowDays} days ahead`);
+        for (const feature of tier.features) expect(body).toContain(feature);
+        expect(body).not.toContain("Accel Procurement");
       }
       expect(copy.html).toContain('<html lang="en">');
       expect(copy.html).toContain(`href="mailto:${CONTACT_EMAIL}"`);
@@ -114,30 +115,30 @@ describe("membership welcome email copy", () => {
     }
   });
 
-  it("states SayHi Connect pricing exactly and never claims included desk hours", () => {
+  it("states Coworking Connect pricing and the new benefits", () => {
     const tier = getTierById("virtual")!;
     const copy = renderMembershipWelcomeEmail({ planId: "virtual", origin: ORIGIN })!;
-    expect(copy.subject).toContain("SayHi Connect");
+    expect(copy.subject).toContain("Coworking Connect");
     expect(copy.text).toContain("($69/month)");
-    expect(copy.text).toContain("Book any open desk at guest rates, from $17.50/hr");
-    expect(copy.text).toContain("Accel Procurement Growth is included");
-    expect(copy.text).not.toContain("Founders");
-    expect(copy.text).not.toMatch(/hours included/i);
-    expect(copy.text).not.toMatch(/included hours/i);
-    expect(copy.text).not.toMatch(/Virtual Office|Virtual Plus/);
+    expect(copy.text).toContain("10% off regular rates");
+    expect(copy.text).toContain("10 included hours");
+    expect(copy.text).not.toContain("Accel Procurement");
+    expect(copy.text).not.toMatch(/Virtual Office|Virtual Plus|SayHi Connect/);
     expect(copy.text).toContain("Hi there,");
-    expect(planHighlights(tier)).toHaveLength(4);
+    expect(planHighlights(tier)).toEqual(tier.features);
   });
 
   it("states included hours and the member rate for coworking plans", () => {
     const member = renderMembershipWelcomeEmail({ planId: "coworking", origin: ORIGIN })!.text;
     expect(member).toContain("($159/month)");
-    expect(member).toContain("36 desk hours included every month on Basic and Window sit-stand desks");
-    expect(member).toContain("Extra desk time at 20% off guest rates, never more than the half-day or day price");
+    expect(member).toContain("20 included hours");
+    expect(member).toContain("20% off regular rates");
+    expect(member).toContain("Book up to 30 days ahead");
     const plus = renderMembershipWelcomeEmail({ planId: "coworking_plus", origin: ORIGIN })!.text;
     expect(plus).toContain("($289/month)");
-    expect(plus).toContain("54 desk hours included every month on Basic, Window sit-stand, and Equipped desks");
-    expect(plus).toContain("Extra desk time at 30% off guest rates");
+    expect(plus).toContain("30 included hours");
+    expect(plus).toContain("30% off regular rates");
+    expect(plus).toContain("No limit on booking ahead");
   });
 
   it("has no unsubscribe link or marketing footer, because it is transactional", () => {
@@ -171,7 +172,7 @@ describe("sendMembershipWelcomeEmail", () => {
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({
       to: "member@example.com",
-      subject: "Welcome to Hi Coworking. Your SayHi Connect plan is active",
+      subject: "Welcome to Hi Coworking. Your Coworking Connect plan is active",
       idempotencyKey: "membership-welcome/cs_test_1",
       categories: ["membership_welcome", "transactional"],
     });
@@ -267,7 +268,7 @@ describe("sendMembershipWelcomeEmail", () => {
     expect(payload.reply_to).toBe("hicoworking@accelanalysis.com");
     expect(payload.to).toEqual(["member@example.com"]);
     expect(payload.html).toContain("Welcome to Hi Coworking");
-    expect(payload.text).toContain("SayHi Connect");
+    expect(payload.text).toContain("Coworking Connect");
     expect((calls[0].init.headers as Record<string, string>)["Idempotency-Key"]).toMatch(/^membership-welcome\/cs_test_1/);
     expect(JSON.stringify([...logs.info, ...logs.warn, ...logs.error])).not.toContain("member@example.com");
   });

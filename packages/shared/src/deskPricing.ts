@@ -5,7 +5,8 @@
  * file (functions cannot import @hi/shared). tests/functions/tiered-pricing.test.ts
  * checks both produce identical results.
  *
- * - Guests and SayHi Connect pay the seat tier's guest hourly rate.
+ * - Guests pay the seat tier's guest hourly rate.
+ * - Coworking Connect: included hours cover every seat; extra time is 10% off.
  * - Coworking Member: included hours cover Basic and Window seats (D1–D4).
  *   Hours beyond the allowance, and any time on Equipped seats (D5–D6), bill
  *   at 20% off that seat's guest rate.
@@ -32,7 +33,7 @@ import {
   type SeatTierRates,
 } from "./seatCatalog";
 
-export type DeskPricingPlan = "guest" | "member" | "plus";
+export type DeskPricingPlan = "guest" | "connect" | "member" | "plus";
 export type DeskCapApplied = "half_day" | "day" | null;
 export type DeskPricingSegmentInput = { resourceId: string; hours: number };
 
@@ -69,12 +70,14 @@ export const PRIVATE_OFFICE_DAY_CENTS = PRIVATE_OFFICE_RATES.guestDayCents;
 
 const INCLUDED_TIERS: Record<DeskPricingPlan, readonly SeatTierId[]> = {
   guest: [],
+  connect: ["basic", "window", "equipped"],
   member: ["basic", "window"],
   plus: ["basic", "window", "equipped"],
 };
 
-/** Membership plan id → pricing plan. SayHi Connect (`virtual`) and no plan are guest pricing. */
+/** Membership plan id → pricing plan. No plan is guest pricing. */
 export function deskPricingPlanFor(planId: string | null | undefined): DeskPricingPlan {
+  if (planId === "virtual") return "connect";
   if (planId === "coworking") return "member";
   if (planId === "coworking_plus") return "plus";
   return "guest";
@@ -86,6 +89,7 @@ function bookableTierId(resourceId: string): SeatTierId | undefined {
 }
 
 export function deskHourlyRateCents(plan: DeskPricingPlan, tier: SeatTierRates): number {
+  if (plan === "connect") return Math.round(tier.guestHourlyCents * 0.9);
   if (plan === "member") return tier.memberOverageHourlyCents;
   if (plan === "plus") return tier.plusOverageHourlyCents;
   return tier.guestHourlyCents;

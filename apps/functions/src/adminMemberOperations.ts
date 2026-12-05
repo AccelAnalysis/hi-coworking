@@ -14,6 +14,7 @@ import {
   DESK_SEAT_TIERS,
   GUEST_BOOKING_WINDOW_DAYS,
   MEMBERSHIP_TIERS,
+  isUnlimitedBookingWindow,
   type MembershipTier,
   getDeskMembershipTierById,
   getTierById,
@@ -624,7 +625,7 @@ async function enforceMemberBookingHorizon(uid: string, start: number) {
   const days = user.membershipStatus === "active" && user.plan
     ? getTierById(String(user.plan))?.bookingWindowDays ?? GUEST_BOOKING_WINDOW_DAYS
     : GUEST_BOOKING_WINDOW_DAYS;
-  if (start > Date.now() + days * DAY_MS) throw new HttpsError("failed-precondition", `That date is outside this member's ${days}-day booking window.`);
+  if (!isUnlimitedBookingWindow(days) && start > Date.now() + days * DAY_MS) throw new HttpsError("failed-precondition", `That date is outside this member's ${days}-day booking window.`);
 }
 
 async function busyRecords(start: number, end: number, excludeHoldId?: string) {

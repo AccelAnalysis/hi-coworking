@@ -1893,7 +1893,7 @@ export interface MembershipTierDef {
   stripeLookupKey: string;
   /** Included desk hours per month */
   includedHoursPerMonth: number;
-  /** Seat tiers included hours cover (empty for SayHi Connect). */
+  /** Seat tiers included hours cover. */
   includedSeatTiers: DeskSeatTierId[];
   /** Discount off the seat's guest hourly rate on overage hours. */
   overageDiscountPercent: number;
@@ -1904,10 +1904,7 @@ export interface MembershipTierDef {
   extraHourlyRateCents: number;
   /** Booking window: max days ahead */
   bookingWindowDays: number;
-  /**
-   * Bundles Accel Procurement Growth (3 Dec 2026: every new membership; the member shares their details with
-   * Accel Analysis on My Hi to set it up).
-   */
+  /** Kept for older records. Membership plans do not include it. */
   includesApGrowth?: boolean;
   
   /** Included credits per month */
@@ -1926,25 +1923,33 @@ export interface MembershipTierDef {
 
 /**
  * Hi Coworking memberships (decided 21 Nov 2026; live Stripe prices created
- * 24 Nov 2026). `virtual` stays the internal id for SayHi Connect so stored
- * user plans, webhooks and history keep working.
+ * 24 Nov 2026). `virtual` stays the internal id for Coworking Connect so stored
+ * user plans, webhooks and history keep working. The Stripe lookup key stays
+ * hic_sayhi_connect_monthly.
  */
+/** A booking window at or above this has no horizon. Plus uses it. */
+export const UNLIMITED_BOOKING_WINDOW_DAYS = 10000;
+
+export function bookingAheadLabel(days: number): string {
+  return days >= UNLIMITED_BOOKING_WINDOW_DAYS ? "No limit on booking ahead" : `Book up to ${days} days ahead`;
+}
+
 export const MEMBERSHIP_TIERS: MembershipTierDef[] = [
   {
     id: "virtual",
-    name: "SayHi Connect",
+    name: "Coworking Connect",
     amountCents: 6900,
     interval: "month",
     currency: "usd",
     stripePriceId: "price_1UfCfpAHu8lEXCs8Xw0ruygi",
     legacyStripePriceIds: ["price_1U9J0xAHu8lEXCs8UHv7AAiz"],
     stripeLookupKey: "hic_sayhi_connect_monthly",
-    includedHoursPerMonth: 0,
-    includedSeatTiers: [],
-    overageDiscountPercent: 0,
-    extraHourlyRateCents: 1750,
+    includedHoursPerMonth: 10,
+    includedSeatTiers: ["basic", "window", "equipped"],
+    overageDiscountPercent: 10,
+    extraHourlyRateCents: 1575,
     bookingWindowDays: 14,
-    includesApGrowth: true,
+    includesApGrowth: false,
     includedCreditsPerMonth: 3,
     limits: {
       rfxActivePosts: 0,
@@ -1955,11 +1960,10 @@ export const MEMBERSHIP_TIERS: MembershipTierDef[] = [
       referralActiveOpen: 3
     },
     features: [
-      "Book any open seat at guest rates, half-day from $29",
-      "Half-day and full-day desk caps apply automatically",
-      "Accel Procurement Growth included",
+      "10% off regular rates",
       "Book up to 14 days ahead",
-      "No mail service (mail plan coming soon)",
+      "10 included hours",
+      "Access to SayHi Free Events",
     ],
   },
   {
@@ -1971,12 +1975,12 @@ export const MEMBERSHIP_TIERS: MembershipTierDef[] = [
     stripePriceId: "price_1UfCfvAHu8lEXCs85BgcHiJy",
     legacyStripePriceIds: ["price_1U9J1CAHu8lEXCs8X1o0O5hG"],
     stripeLookupKey: "hic_coworking_member_monthly",
-    includedHoursPerMonth: 36,
+    includedHoursPerMonth: 20,
     includedSeatTiers: ["basic", "window"],
     overageDiscountPercent: 20,
     extraHourlyRateCents: 1400,
-    bookingWindowDays: 90,
-    includesApGrowth: true,
+    bookingWindowDays: 30,
+    includesApGrowth: false,
     includedCreditsPerMonth: 10,
     limits: {
       rfxActivePosts: 2,
@@ -1987,11 +1991,11 @@ export const MEMBERSHIP_TIERS: MembershipTierDef[] = [
       referralActiveOpen: 15
     },
     features: [
-      "36 desk hours/month on Basic and Window sit-stand seats",
-      "20% off extra hours and Equipped seats",
-      "Extra time capped at the half-day and day price",
-      "Accel Procurement Growth included",
-      "Book up to 90 days ahead",
+      "20% off regular rates",
+      "Book up to 30 days ahead",
+      "20 included hours",
+      "Access to SayHi Free Events",
+      "Access to SayHi Business Content",
     ],
   },
   {
@@ -2003,12 +2007,12 @@ export const MEMBERSHIP_TIERS: MembershipTierDef[] = [
     stripePriceId: "price_1UfCfxAHu8lEXCs8ueNs9jAk",
     legacyStripePriceIds: ["price_1U9J1KAHu8lEXCs8xZETzk7F"],
     stripeLookupKey: "hic_coworking_plus_monthly",
-    includedHoursPerMonth: 54,
+    includedHoursPerMonth: 30,
     includedSeatTiers: ["basic", "window", "equipped"],
     overageDiscountPercent: 30,
     extraHourlyRateCents: 1225,
-    bookingWindowDays: 90,
-    includesApGrowth: true,
+    bookingWindowDays: UNLIMITED_BOOKING_WINDOW_DAYS,
+    includesApGrowth: false,
     includedCreditsPerMonth: 25,
     limits: {
       rfxActivePosts: 5,
@@ -2019,11 +2023,12 @@ export const MEMBERSHIP_TIERS: MembershipTierDef[] = [
       referralActiveOpen: 50
     },
     features: [
-      "54 desk hours/month on every seat tier",
-      "30% off extra hours",
-      "Extra time capped at the half-day and day price",
-      "Accel Procurement Growth included",
-      "Book up to 90 days ahead",
+      "30% off regular rates",
+      "No limit on booking ahead",
+      "30 included hours",
+      "Access to SayHi Free Events",
+      "Access to SayHi Business Content",
+      "Exclusive Event Access",
     ],
   },
 ];

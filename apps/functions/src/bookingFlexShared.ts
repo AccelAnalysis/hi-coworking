@@ -7,6 +7,7 @@ import {
   CONFERENCE_SLOT_MESSAGE,
   DESK_SEAT_TIERS,
   GUEST_BOOKING_WINDOW_DAYS,
+  isUnlimitedBookingWindow,
   type ConferenceSlotId,
   type MembershipTier,
   getDeskMembershipTierById,
@@ -300,6 +301,7 @@ export async function bookingWindowDaysFor(uid?: string) {
 
 export async function enforceBookingHorizon(start: number, uid?: string) {
   const days = await bookingWindowDaysFor(uid);
+  if (isUnlimitedBookingWindow(days)) return;
   if (start > Date.now() + days * DAY_MS) {
     throw new HttpsError(
       "failed-precondition",
@@ -552,7 +554,7 @@ export function pricingSegmentsForChoice(choice: BookingChoice, start: number, e
  * Price a resolved choice. Desk tiers, included-hour eligibility and the
  * half-day / day caps come from payments/deskPricing; the conference room is a
  * flat weekday slot. `membershipTier` is the active desk plan (Member / Plus),
- * or undefined for guests and SayHi Connect.
+ * or undefined for guests.
  */
 export function priceChoice(
   choice: BookingChoice,
