@@ -10,8 +10,8 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-dm-sans), Arial, sans-serif;
   --font-display: var(--font-fraunces), Georgia, serif;
-  --font-logo: var(--font-geist-sans), Arial, sans-serif;
-  --font-mono: var(--font-geist-mono);
+  --font-logo: var(--font-dm-sans), Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 body {
@@ -40,6 +40,12 @@ body.sayhi-brand h2.font-display,
 body.sayhi-brand .font-display {
   font-family: var(--font-fraunces), Georgia, serif;
   font-weight: 600;
+}
+
+.hi-map-tile,
+.hi-map-tile .maplibregl-canvas-container,
+.hi-map-tile .maplibregl-canvas {
+  touch-action: pan-y;
 }
 
 ::selection {

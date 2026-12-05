@@ -4,14 +4,14 @@
 export const MEMBERSHIP_TIERS = [
   {
     id: "virtual",
-    name: "SayHi Connect",
+    name: "Coworking Connect",
     amountCents: 6900,
     interval: "month",
     currency: "usd",
     stripePriceId: "price_1UfCfpAHu8lEXCs8Xw0ruygi",
     legacyStripePriceIds: ["price_1U9J0xAHu8lEXCs8UHv7AAiz"],
-    includedHoursPerMonth: 0,
-    extraHourlyRateCents: 1750,
+    includedHoursPerMonth: 10,
+    extraHourlyRateCents: 1575,
     bookingWindowDays: 14,
     includedCreditsPerMonth: 3,
     limits: {
@@ -31,9 +31,9 @@ export const MEMBERSHIP_TIERS = [
     currency: "usd",
     stripePriceId: "price_1UfCfvAHu8lEXCs85BgcHiJy",
     legacyStripePriceIds: ["price_1U9J1CAHu8lEXCs8X1o0O5hG"],
-    includedHoursPerMonth: 36,
+    includedHoursPerMonth: 20,
     extraHourlyRateCents: 1400,
-    bookingWindowDays: 90,
+    bookingWindowDays: 30,
     includedCreditsPerMonth: 10,
     limits: {
       rfxActivePosts: 2,
@@ -52,9 +52,9 @@ export const MEMBERSHIP_TIERS = [
     currency: "usd",
     stripePriceId: "price_1UfCfxAHu8lEXCs8ueNs9jAk",
     legacyStripePriceIds: ["price_1U9J1KAHu8lEXCs8xZETzk7F"],
-    includedHoursPerMonth: 54,
+    includedHoursPerMonth: 30,
     extraHourlyRateCents: 1225,
-    bookingWindowDays: 90,
+    bookingWindowDays: 10000,
     includedCreditsPerMonth: 25,
     limits: {
       rfxActivePosts: 5,

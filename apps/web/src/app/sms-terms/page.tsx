@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AppShell } from "@/components/AppShell";
+import { publicPageMetadata } from "@/lib/publicSite";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = publicPageMetadata({
   title: "SMS Terms | Hi Coworking",
   description: "Terms for Hi Coworking event texts: message types, frequency, rates, and how to opt out or get help.",
-  alternates: { canonical: "/sms-terms" },
-};
+  path: "/sms-terms",
+});
 
 export default function SmsTermsPage() {
   return (

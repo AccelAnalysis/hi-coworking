@@ -40,7 +40,7 @@ export function AppShell({
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, loading, role, signOut } = useAuth();
+  const { user, role, signOut } = useAuth();
   const [unreadCount, setUnreadCount] = useState(0);
   const [avatarOpen, setAvatarOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -142,21 +142,14 @@ export function AppShell({
           </div>
 
           <div className="flex items-center gap-3">
-            {!loading && (
-              user ? (
+            {user ? (
                 <>
                   <Link
                     href={MY_HI_HREF}
                     aria-current={onMyHi ? "page" : undefined}
-                    className={cn(
-                      "hidden min-h-11 items-center gap-2 rounded-full px-3 text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white lg:inline-flex",
-                      onMyHi
-                        ? "bg-slate-800 text-indigo-300"
-                        : "text-slate-300 hover:text-white",
-                    )}
+                    className="hidden min-h-11 items-center rounded-full bg-white px-4 py-2 text-sm font-medium text-[#101D4B] shadow-sm transition hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:inline-flex"
                   >
-                    <House aria-hidden="true" className="h-4 w-4" />
-                    {MY_HI_LABEL}
+                    Go to your SayHi page
                   </Link>
                   <Link
                     href="/notifications"
@@ -284,7 +277,7 @@ export function AppShell({
                       Log in
                     </Link>
                     <Link
-                      href="/register"
+                      href="/pricing"
                       className="rounded-full bg-white px-4 py-2 text-sm font-medium text-slate-900 shadow-sm transition hover:bg-slate-100"
                     >
                       Sign up
@@ -299,8 +292,7 @@ export function AppShell({
                     <Menu className="h-6 w-6" />
                   </button>
                 </>
-              )
-            )}
+              )}
           </div>
         </div>
       </nav>
@@ -373,7 +365,7 @@ export function AppShell({
                       aria-hidden="true"
                       className={cn("h-4 w-4", onMyHi ? "text-indigo-600" : "text-slate-400")}
                     />
-                    {MY_HI_LABEL}
+                    Go to your SayHi page
                   </Link>
                   <Link
                     href="/notifications"
@@ -418,7 +410,7 @@ export function AppShell({
                     Log in
                   </Link>
                   <Link
-                    href="/register"
+                    href="/pricing"
                     className="block w-full rounded-xl bg-slate-900 py-2.5 text-center text-sm font-medium text-white hover:bg-slate-800"
                   >
                     Sign up
@@ -469,7 +461,7 @@ export function AppShell({
               </h4>
               <ul className="space-y-2 text-sm">
                 <li><Link href="/spaces" className="text-slate-500 hover:text-slate-900">Spaces</Link></li>
-                <li><Link href="/book" className="text-slate-500 hover:text-slate-900">Book a Space</Link></li>
+                <li><Link href="/book" className="text-slate-500 hover:text-slate-900">Book a desk</Link></li>
                 <li><Link href="/pricing" className="text-slate-500 hover:text-slate-900">Membership</Link></li>
                 <li><Link href="/events" className="text-slate-500 hover:text-slate-900">Events</Link></li>
                 <li><Link href="/bookstore" className="text-slate-500 hover:text-slate-900">Bookstore</Link></li>

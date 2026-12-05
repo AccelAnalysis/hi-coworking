@@ -1,4 +1,4 @@
-import type { MembershipTierDef } from "@hi/shared";
+import { bookingAheadLabel, type MembershipTierDef } from "@hi/shared";
 
 type TierFacts = Pick<
   MembershipTierDef,
@@ -12,15 +12,12 @@ export function hourlyRate(cents: number): string {
 
 /** One-line summary of what a plan includes, built only from the plan definition. */
 export function membershipSummary(tier: TierFacts): string {
-  const window = `Book up to ${tier.bookingWindowDays} days ahead.`;
-  if (tier.includedHoursPerMonth > 0) {
-    const seats = tier.includedSeatTiers?.includes("equipped") ? "every seat tier" : "Basic and Window sit-stand seats";
-    const extra = tier.overageDiscountPercent
-      ? `then ${tier.overageDiscountPercent}% off guest rates`
-      : `then from ${hourlyRate(tier.extraHourlyRateCents)}`;
-    return `${tier.includedHoursPerMonth} desk hours included each month on ${seats}, ${extra}. ${window}`;
-  }
-  return `Book any open desk at guest rates, from ${hourlyRate(tier.extraHourlyRateCents)}. ${window}`;
+  const parts = [
+    tier.overageDiscountPercent ? `${tier.overageDiscountPercent}% off regular rates` : "",
+    tier.includedHoursPerMonth > 0 ? `${tier.includedHoursPerMonth} included hours` : "",
+    bookingAheadLabel(tier.bookingWindowDays),
+  ].filter(Boolean);
+  return `${parts.join(". ")}.`;
 }
 
 export type WelcomeBannerCopy = {

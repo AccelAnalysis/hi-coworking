@@ -5,7 +5,8 @@
  * file (functions cannot import @hi/shared). tests/functions/tiered-pricing.test.ts
  * checks both produce identical results.
  *
- * - Guests and SayHi Connect pay the seat tier's guest hourly rate.
+ * - Guests pay the seat tier's guest hourly rate.
+ * - Coworking Connect: included hours cover every seat; extra time is 10% off.
  * - Coworking Member: included hours cover Basic and Window seats (D1–D4).
  *   Hours beyond the allowance, and any time on Equipped seats (D5–D6), bill
  *   at 20% off that seat's guest rate.
@@ -16,13 +17,14 @@
  *   total at the half-day/day price of the priciest billable tier.
  * - Conference room: flat $249 for a weekday Morning (8–12) or Afternoon
  *   (1–5) slot; other durations are not bookable.
- * - Private Office is a room, not a desk: $39/hr capped at $99 half-day
- *   (≤4h) or $149 full day (>4h). It never consumes membership desk hours
- *   and never uses member or Plus overage discounts.
+ * - Private Office is a room, not a desk: $49/hr, $129 for 3–4 hours, $199
+ *   for longer than 4 hours. It never consumes membership desk hours.
+ *   Coworking Member is 10% off and Coworking Plus is 15% off after the cap.
  * - Evening and weekend conference: flat $299 for a 4-hour slot by
  *   appointment (see after-hours helpers below).
  */
 import {
+  applyMeetingSpaceDiscount,
   PRIVATE_OFFICE_RATES,
   PRIVATE_OFFICE_RESOURCE_ID,
   SEAT_CATALOG,
@@ -32,7 +34,7 @@ import {
   type SeatTierRates,
 } from "./seatCatalog";
 
-export type DeskPricingPlan = "guest" | "member" | "plus";
+export type DeskPricingPlan = "guest" | "connect" | "member" | "plus";
 export type DeskCapApplied = "half_day" | "day" | null;
 export type DeskPricingSegmentInput = { resourceId: string; hours: number };
 
@@ -69,12 +71,14 @@ export const PRIVATE_OFFICE_DAY_CENTS = PRIVATE_OFFICE_RATES.guestDayCents;
 
 const INCLUDED_TIERS: Record<DeskPricingPlan, readonly SeatTierId[]> = {
   guest: [],
+  connect: ["basic", "window", "equipped"],
   member: ["basic", "window"],
   plus: ["basic", "window", "equipped"],
 };
 
-/** Membership plan id → pricing plan. SayHi Connect (`virtual`) and no plan are guest pricing. */
+/** Membership plan id → pricing plan. No plan is guest pricing. */
 export function deskPricingPlanFor(planId: string | null | undefined): DeskPricingPlan {
+  if (planId === "virtual") return "connect";
   if (planId === "coworking") return "member";
   if (planId === "coworking_plus") return "plus";
   return "guest";
@@ -86,6 +90,7 @@ function bookableTierId(resourceId: string): SeatTierId | undefined {
 }
 
 export function deskHourlyRateCents(plan: DeskPricingPlan, tier: SeatTierRates): number {
+  if (plan === "connect") return Math.round(tier.guestHourlyCents * 0.9);
   if (plan === "member") return tier.memberOverageHourlyCents;
   if (plan === "plus") return tier.plusOverageHourlyCents;
   return tier.guestHourlyCents;
@@ -241,12 +246,14 @@ export function priceUpgradeToFullDay(input: {
 
   if (isPrivateOfficeResource(input.resourceId)) {
     const priced = pricePrivateOffice(DESK_FULL_DAY_HOURS);
-    const deltaCents = Math.max(0, priced.subtotalCents - paidCents);
+    const planId = input.plan === "member" ? "coworking" : input.plan === "plus" ? "coworking_plus" : null;
+    const targetCents = applyMeetingSpaceDiscount(priced.subtotalCents, planId);
+    const deltaCents = Math.max(0, targetCents - paidCents);
     return {
       resourceId: input.resourceId,
       plan: input.plan,
       targetHours: DESK_FULL_DAY_HOURS,
-      targetCents: priced.subtotalCents,
+      targetCents,
       paidCents,
       deltaCents,
       includedHoursApplied: 0,

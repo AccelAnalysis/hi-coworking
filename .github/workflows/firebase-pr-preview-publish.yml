@@ -122,11 +122,9 @@ jobs:
                 "**/node_modules/**"
               ],
               "cleanUrls": true,
-              "rewrites": [
-                {
-                  "source": "**",
-                  "destination": "/index.html"
-                }
+              "redirects": [
+                { "source": "/membership", "destination": "/pricing", "type": 301 },
+                { "source": "/membership/", "destination": "/pricing", "type": 301 }
               ]
             }
           }

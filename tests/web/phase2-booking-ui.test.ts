@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   AFTER_HOURS_CONFERENCE_SLOT_PRICE_CENTS,
   PRIVATE_OFFICE_RATES,
+  conferenceMeetingPriceNote,
+  privateOfficeMeetingPriceNote,
   afterHoursSlotsOverlap,
   isResourceOffered,
   validateAfterHoursConferenceWindow,
@@ -14,9 +16,9 @@ describe("Phase 2 booking and pricing UI", () => {
   it("keeps private office rates; the Membership page shows plans only (Nov 30, 2026)", () => {
     const pricing = read("apps/web/src/app/pricing/page.tsx");
     expect(PRIVATE_OFFICE_RATES).toMatchObject({
-      guestHourlyCents: 3900,
-      guestHalfDayCents: 9900,
-      guestDayCents: 14900,
+      guestHourlyCents: 4900,
+      guestHalfDayCents: 12900,
+      guestDayCents: 19900,
     });
     expect(pricing).not.toContain('data-testid="private-office-rates"');
     expect(pricing).not.toContain('data-testid="desk-rate-table"');
@@ -69,6 +71,30 @@ describe("Phase 2 booking and pricing UI", () => {
     expect(admin).toContain("admin_reviewConferenceSlotRequest");
     expect(admin).toContain("Approve");
     expect(AFTER_HOURS_CONFERENCE_SLOT_PRICE_CENTS).toBe(29900);
+  });
+
+  it("shows meeting-space prices in the booking flow and on Spaces", () => {
+    const note = conferenceMeetingPriceNote();
+    expect(note).toContain("Weekday 4-hour block $249.");
+    expect(note).toContain("Member $224.10.");
+    expect(note).toContain("Plus $211.65.");
+    expect(note).toContain("Evenings and weekends $299.");
+    expect(note).toContain("Member $269.10.");
+    expect(note).toContain("Plus $254.15.");
+    const office = privateOfficeMeetingPriceNote();
+    expect(office).toContain("$49 for 1 hour.");
+    expect(office).toContain("$98 for 2 hours.");
+    expect(office).toContain("$129 for 3–4 hours.");
+    expect(office).toContain("$199 for 5–9 hours.");
+    expect(office).toContain("Member $44.10 / $88.20 / $116.10 / $179.10.");
+    expect(office).toContain("Plus $41.65 / $83.30 / $109.65 / $169.15.");
+    const booking = read("apps/web/src/components/BookingExperienceWithDeskChange.tsx");
+    const spaces = read("apps/web/src/components/sections/MarketingFloorPlan.tsx");
+    const plans = read("packages/shared/src/index.ts");
+    expect(booking).toContain('data-testid="meeting-price-note"');
+    expect(spaces).toContain('data-testid="meeting-space-prices"');
+    expect(plans).toContain('"10% off meeting space"');
+    expect(plans).toContain('"15% off meeting space"');
   });
 
   it("documents the weekend overlap rule used by the request UI", () => {

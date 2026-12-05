@@ -21,6 +21,12 @@ const createCheckout = httpsCallable<
   { sessionId: string; url: string; paymentId: string }
 >(functions, "stripe_createCheckoutSession");
 
+const PERK_NOTES: Record<string, string> = {
+  "Access to SayHi Free Events": "SayHi Free Events are the free events on the event calendar.",
+  "Access to SayHi Business Content": "SayHi Business Content is a library of downloadable business content.",
+  "Exclusive Event Access": "Exclusive Event Access is access to the paid events on the calendar.",
+};
+
 const INTEGRATED_RFXCHANGE_TERMS = [
   "rfx",
   "accelprocure",
@@ -122,7 +128,7 @@ export default function PricingPage() {
                     }`}
                   >
                     {isPopular && (
-                      <span className="absolute -top-3 left-1/2 -translate-x-1/2 text-xs font-semibold text-white bg-[#101D4B] px-3 py-1 rounded-full shadow-lg shadow-[#101D4B]/20 uppercase tracking-wider">
+                      <span className="absolute -top-3 left-1/2 w-max -translate-x-1/2 whitespace-nowrap text-center text-[11px] font-semibold leading-none text-white bg-[#101D4B] px-3 py-1.5 rounded-full shadow-lg shadow-[#101D4B]/20 uppercase tracking-wide md:text-xs md:tracking-wider">
                         Best for regular use
                       </span>
                     )}
@@ -136,32 +142,17 @@ export default function PricingPage() {
                     </p>
 
                     <div className="mt-4 p-3 rounded-xl bg-[#EEF0F6] border border-[#C5CADB]">
-                      {isSayHiConnect ? (
-                        <>
-                          <p className="text-sm font-semibold text-[#101D4B]">Desks at guest rates</p>
-                          <p className="text-xs text-[#3A4675] mt-0.5">Half-day from {usd(SEAT_TIERS.basic.guestHalfDayCents)}</p>
-                        </>
-                      ) : (
-                        <>
-                          <p className="text-sm font-semibold text-[#101D4B]">
-                            {tier.includedHoursPerMonth} desk hours/month included
-                          </p>
-                          <p className="text-xs text-[#3A4675] mt-0.5">
-                            {tier.id === "coworking" ? "Basic and Window sit-stand seats" : "Every seat tier"} · {tier.overageDiscountPercent}% off extra time
-                          </p>
-                        </>
-                      )}
-                    </div>
-
-                    {tier.includesApGrowth ? (
-                      <p className="mt-3 text-xs text-[#3A4675]" data-testid="ap-growth-included">
-                        Accel Procurement Growth included. You choose whether to share your details with Accel Analysis after you join.
+                      <p className="text-sm font-semibold text-[#101D4B]">
+                        {tier.includedHoursPerMonth} included hours
                       </p>
-                    ) : null}
+                      <p className="text-xs text-[#3A4675] mt-0.5">
+                        {tier.overageDiscountPercent}% off regular rates
+                      </p>
+                    </div>
 
                     <ul className="mt-5 space-y-3 flex-1">
                       {visibleFeatures.map((feature) => (
-                        <li key={feature} className="flex items-center gap-3 text-slate-600 text-sm">
+                        <li key={feature} className="flex items-center gap-3 text-slate-600 text-sm" title={PERK_NOTES[feature]}>
                           <div className="w-5 h-5 rounded-full bg-[#EEF0F6] flex items-center justify-center text-[#101D4B] shrink-0">
                             <Check size={12} strokeWidth={3} />
                           </div>
@@ -185,7 +176,7 @@ export default function PricingPage() {
                             <Loader2 className="h-4 w-4 animate-spin" /> Redirecting...
                           </span>
                         ) : (
-                          isSayHiConnect ? "Choose SayHi Connect" : "Become a Member"
+                          isSayHiConnect ? "Choose Coworking Connect" : "Become a Member"
                         )}
                       </button>
                     ) : SAYHI_FLOW ? (
@@ -201,7 +192,7 @@ export default function PricingPage() {
                             : "bg-white text-[#101D4B] border border-[#C5CADB] hover:bg-[#EEF0F6] shadow-slate-200/50"
                         }`}
                       >
-                        {isSayHiConnect ? "Choose SayHi Connect" : "Become a Member"}
+                        {isSayHiConnect ? "Choose Coworking Connect" : "Become a Member"}
                       </button>
                     ) : (
                       <Link
@@ -212,7 +203,7 @@ export default function PricingPage() {
                             : "bg-white text-slate-900 border border-slate-200 hover:bg-slate-50 shadow-slate-200/50"
                         }`}
                       >
-                        {isSayHiConnect ? "Choose SayHi Connect" : "Become a Member"}
+                        {isSayHiConnect ? "Choose Coworking Connect" : "Become a Member"}
                       </Link>
                     )}
                   </div>
@@ -232,7 +223,7 @@ export default function PricingPage() {
                 href="/book"
                 className={`inline-flex min-h-11 shrink-0 items-center justify-center rounded-full px-6 py-3 text-sm font-semibold shadow-lg transition-all ${primaryClass}`}
               >
-                Book a seat
+                Book a desk
               </Link>
             </div>
           </section>

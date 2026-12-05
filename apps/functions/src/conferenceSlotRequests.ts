@@ -8,7 +8,7 @@ import {
   validateAfterHoursConferenceWindow,
   type AfterHoursConferenceSlot,
 } from "./payments/deskPricing";
-import { CONFERENCE_ROOM_MAX_CAPACITY } from "./payments/stripeConfig";
+import { applyMeetingSpaceDiscount, CONFERENCE_ROOM_MAX_CAPACITY } from "./payments/stripeConfig";
 import {
   RESOURCE_CONFIG,
   db,
@@ -29,6 +29,13 @@ const MAX_EMAIL = 160;
 const MAX_PHONE = 40;
 const MAX_NOTES = 2000;
 const HORIZON_DAYS = 180;
+
+async function meetingPlanId(uid?: string | null): Promise<string | null> {
+  if (!uid) return null;
+  const user = (await db().collection("users").doc(uid).get()).data();
+  if (user?.membershipStatus !== "active" && user?.membershipStatus !== "trial") return null;
+  return typeof user.plan === "string" ? user.plan : null;
+}
 
 export type ConferenceSlotRequestStatus = "pending" | "approved" | "declined";
 
@@ -180,10 +187,11 @@ export const booking_listAfterHoursConferenceSlots = onCall(async (request) => {
   const slots = afterHoursSlotsForDate(date);
   const snap = await db().collection(CONFERENCE_SLOT_REQUESTS_COLLECTION).where("date", "==", date).get();
   const records = snap.docs.map((doc) => asRequestRecord(doc));
+  const planId = await meetingPlanId(request.auth?.uid);
   return {
     date,
     offered,
-    priceCents: AFTER_HOURS_CONFERENCE_SLOT_PRICE_CENTS,
+    priceCents: applyMeetingSpaceDiscount(AFTER_HOURS_CONFERENCE_SLOT_PRICE_CENTS, planId),
     capacity: CONFERENCE_ROOM_MAX_CAPACITY,
     slots: slots.map((slot) => {
       const taken = records.some((record) => requestOverlapsSlot(record, slot));
@@ -224,7 +232,7 @@ export const booking_requestAfterHoursConference = onCall(async (request) => {
     kind: input.slot.kind,
     slotId: input.slot.id,
     timeLabel: input.slot.timeLabel,
-    priceCents: AFTER_HOURS_CONFERENCE_SLOT_PRICE_CENTS,
+    priceCents: applyMeetingSpaceDiscount(AFTER_HOURS_CONFERENCE_SLOT_PRICE_CENTS, await meetingPlanId(request.auth?.uid)),
     capacity: CONFERENCE_ROOM_MAX_CAPACITY,
     name: input.name,
     email: input.email,

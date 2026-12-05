@@ -1,5 +1,5 @@
 import { Settings } from "lucide-react";
-import { SEAT_MAP_VIEWBOX, type SeatDisplayId } from "@hi/shared";
+import { PRIVATE_OFFICE_RATES, SEAT_MAP_VIEWBOX, meetingPriceLabel, type SeatDisplayId } from "@hi/shared";
 import { SEAT_BADGE_RADIUS, SEAT_HALO_RADIUS } from "@/lib/seatMapGeometry";
 
 /**
@@ -316,7 +316,7 @@ export function ArchitecturalFloorPlan({
         </text>
         {officeState === "unoffered" ? null : (
           <text x="741" y="338" textAnchor="middle" fill={officeState === "selected" ? NAVY : officeState === "unavailable" ? "#94A3B8" : "#64748B"} fontSize="9" fontWeight="600">
-            {officeState === "selected" ? "Selected" : officeState === "unavailable" ? "Unavailable" : "$39/hr · $99 half-day · $149 day"}
+            {officeState === "selected" ? "Selected" : officeState === "unavailable" ? "Unavailable" : `${meetingPriceLabel(PRIVATE_OFFICE_RATES.guestHourlyCents)}/hr · ${meetingPriceLabel(PRIVATE_OFFICE_RATES.guestHalfDayCents)} · ${meetingPriceLabel(PRIVATE_OFFICE_RATES.guestDayCents)}`}
           </text>
         )}
       </g>

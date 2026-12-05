@@ -449,13 +449,39 @@ export function accessibleSeatName(resourceId: string): string {
 /** Bookable right-hand private office — a ROOM, not a hot desk. */
 export const PRIVATE_OFFICE_RESOURCE_ID = "private-office";
 export const PRIVATE_OFFICE_BLOCKED_SEAT_ID = "seat-1";
+/** Regular Private Office rate. Checkout uses inline price_data, not a Stripe Price. */
+export const PRIVATE_OFFICE_HOURLY_RATE_CENTS = 4900;
+
 export const PRIVATE_OFFICE_RATES = {
   name: "Private Office",
   shortLabel: "Right-hand room",
-  guestHourlyCents: 3900,
-  guestHalfDayCents: 9900,
-  guestDayCents: 14900,
+  guestHourlyCents: PRIVATE_OFFICE_HOURLY_RATE_CENTS,
+  /** 3–4 hours, and the cap for any stay of 4 hours or less. */
+  guestHalfDayCents: 12900,
+  /** Stays longer than 4 hours, including 8 AM–5 PM. */
+  guestDayCents: 19900,
 } as const;
+
+/** Meeting-space discount, separate from desk discounts. Connect and guests pay the regular rate. */
+export const MEETING_SPACE_MEMBER_DISCOUNT_PERCENT = 10;
+export const MEETING_SPACE_PLUS_DISCOUNT_PERCENT = 15;
+
+export function meetingSpaceDiscountPercent(planId: string | null | undefined): number {
+  if (planId === "coworking") return MEETING_SPACE_MEMBER_DISCOUNT_PERCENT;
+  if (planId === "coworking_plus") return MEETING_SPACE_PLUS_DISCOUNT_PERCENT;
+  return 0;
+}
+
+/** Apply a meeting-space discount after the room's regular price or cap. */
+export function applyMeetingSpaceDiscount(cents: number, planId: string | null | undefined): number {
+  const percent = meetingSpaceDiscountPercent(planId);
+  return percent ? Math.round((cents * (100 - percent)) / 100) : cents;
+}
+
+export function meetingPriceLabel(cents: number): string {
+  const dollars = cents / 100;
+  return Number.isInteger(dollars) ? `$${dollars}` : `$${dollars.toFixed(2)}`;
+}
 
 export function isPrivateOfficeResource(resourceId: string): boolean {
   return resourceId === PRIVATE_OFFICE_RESOURCE_ID;

@@ -1,4 +1,9 @@
 import { z } from "zod";
+import {
+  applyMeetingSpaceDiscount,
+  meetingPriceLabel,
+  PRIVATE_OFFICE_RATES,
+} from "./seatCatalog";
 
 /** Browser-navigable URL. Explicitly excludes executable and local protocols. */
 export const httpUrlSchema = z
@@ -1893,7 +1898,7 @@ export interface MembershipTierDef {
   stripeLookupKey: string;
   /** Included desk hours per month */
   includedHoursPerMonth: number;
-  /** Seat tiers included hours cover (empty for SayHi Connect). */
+  /** Seat tiers included hours cover. */
   includedSeatTiers: DeskSeatTierId[];
   /** Discount off the seat's guest hourly rate on overage hours. */
   overageDiscountPercent: number;
@@ -1904,10 +1909,7 @@ export interface MembershipTierDef {
   extraHourlyRateCents: number;
   /** Booking window: max days ahead */
   bookingWindowDays: number;
-  /**
-   * Bundles Accel Procurement Growth (3 Dec 2026: every new membership; the member shares their details with
-   * Accel Analysis on My Hi to set it up).
-   */
+  /** Kept for older records. Membership plans do not include it. */
   includesApGrowth?: boolean;
   
   /** Included credits per month */
@@ -1926,25 +1928,33 @@ export interface MembershipTierDef {
 
 /**
  * Hi Coworking memberships (decided 21 Nov 2026; live Stripe prices created
- * 24 Nov 2026). `virtual` stays the internal id for SayHi Connect so stored
- * user plans, webhooks and history keep working.
+ * 24 Nov 2026). `virtual` stays the internal id for Coworking Connect so stored
+ * user plans, webhooks and history keep working. The Stripe lookup key stays
+ * hic_sayhi_connect_monthly.
  */
+/** A booking window at or above this has no horizon. Plus uses it. */
+export const UNLIMITED_BOOKING_WINDOW_DAYS = 10000;
+
+export function bookingAheadLabel(days: number): string {
+  return days >= UNLIMITED_BOOKING_WINDOW_DAYS ? "No limit on booking ahead" : `Book up to ${days} days ahead`;
+}
+
 export const MEMBERSHIP_TIERS: MembershipTierDef[] = [
   {
     id: "virtual",
-    name: "SayHi Connect",
+    name: "Coworking Connect",
     amountCents: 6900,
     interval: "month",
     currency: "usd",
     stripePriceId: "price_1UfCfpAHu8lEXCs8Xw0ruygi",
     legacyStripePriceIds: ["price_1U9J0xAHu8lEXCs8UHv7AAiz"],
     stripeLookupKey: "hic_sayhi_connect_monthly",
-    includedHoursPerMonth: 0,
-    includedSeatTiers: [],
-    overageDiscountPercent: 0,
-    extraHourlyRateCents: 1750,
+    includedHoursPerMonth: 10,
+    includedSeatTiers: ["basic", "window", "equipped"],
+    overageDiscountPercent: 10,
+    extraHourlyRateCents: 1575,
     bookingWindowDays: 14,
-    includesApGrowth: true,
+    includesApGrowth: false,
     includedCreditsPerMonth: 3,
     limits: {
       rfxActivePosts: 0,
@@ -1955,11 +1965,10 @@ export const MEMBERSHIP_TIERS: MembershipTierDef[] = [
       referralActiveOpen: 3
     },
     features: [
-      "Book any open seat at guest rates, half-day from $29",
-      "Half-day and full-day desk caps apply automatically",
-      "Accel Procurement Growth included",
+      "10% off regular rates",
       "Book up to 14 days ahead",
-      "No mail service (mail plan coming soon)",
+      "10 included hours",
+      "Access to SayHi Free Events",
     ],
   },
   {
@@ -1971,12 +1980,12 @@ export const MEMBERSHIP_TIERS: MembershipTierDef[] = [
     stripePriceId: "price_1UfCfvAHu8lEXCs85BgcHiJy",
     legacyStripePriceIds: ["price_1U9J1CAHu8lEXCs8X1o0O5hG"],
     stripeLookupKey: "hic_coworking_member_monthly",
-    includedHoursPerMonth: 36,
+    includedHoursPerMonth: 20,
     includedSeatTiers: ["basic", "window"],
     overageDiscountPercent: 20,
     extraHourlyRateCents: 1400,
-    bookingWindowDays: 90,
-    includesApGrowth: true,
+    bookingWindowDays: 30,
+    includesApGrowth: false,
     includedCreditsPerMonth: 10,
     limits: {
       rfxActivePosts: 2,
@@ -1987,11 +1996,12 @@ export const MEMBERSHIP_TIERS: MembershipTierDef[] = [
       referralActiveOpen: 15
     },
     features: [
-      "36 desk hours/month on Basic and Window sit-stand seats",
-      "20% off extra hours and Equipped seats",
-      "Extra time capped at the half-day and day price",
-      "Accel Procurement Growth included",
-      "Book up to 90 days ahead",
+      "20% off regular rates",
+      "Book up to 30 days ahead",
+      "20 included hours",
+      "Access to SayHi Free Events",
+      "Access to SayHi Business Content",
+      "10% off meeting space",
     ],
   },
   {
@@ -2003,12 +2013,12 @@ export const MEMBERSHIP_TIERS: MembershipTierDef[] = [
     stripePriceId: "price_1UfCfxAHu8lEXCs8ueNs9jAk",
     legacyStripePriceIds: ["price_1U9J1KAHu8lEXCs8xZETzk7F"],
     stripeLookupKey: "hic_coworking_plus_monthly",
-    includedHoursPerMonth: 54,
+    includedHoursPerMonth: 30,
     includedSeatTiers: ["basic", "window", "equipped"],
     overageDiscountPercent: 30,
     extraHourlyRateCents: 1225,
-    bookingWindowDays: 90,
-    includesApGrowth: true,
+    bookingWindowDays: UNLIMITED_BOOKING_WINDOW_DAYS,
+    includesApGrowth: false,
     includedCreditsPerMonth: 25,
     limits: {
       rfxActivePosts: 5,
@@ -2019,11 +2029,13 @@ export const MEMBERSHIP_TIERS: MembershipTierDef[] = [
       referralActiveOpen: 50
     },
     features: [
-      "54 desk hours/month on every seat tier",
-      "30% off extra hours",
-      "Extra time capped at the half-day and day price",
-      "Accel Procurement Growth included",
-      "Book up to 90 days ahead",
+      "30% off regular rates",
+      "No limit on booking ahead",
+      "30 included hours",
+      "Access to SayHi Free Events",
+      "Access to SayHi Business Content",
+      "Exclusive Event Access",
+      "15% off meeting space",
     ],
   },
 ];
@@ -2042,8 +2054,8 @@ export function getMembershipTierByPriceId(priceId: string): MembershipTierDef |
 // Seat guest rates follow SEAT_TIERS in seatCatalog.ts (D1–D2 Basic,
 // D3–D4 Window, D5–D6 Equipped). The conference room is a flat weekday slot;
 // its hourly figure is the $249 slot spread over 4 hours. The private office
-// is a room: $39/hr, mutually exclusive with D1 (and therefore with weekday
-// conference setup, which blocks D1–D6).
+// is a room: $49/hr, capacity 1. Booking it leaves D1 unsold and blocks the
+// conference room, which uses the same six-person occupancy.
 
 export const RESOURCE_CATALOG: Record<string, Resource> = {
   "seat-1": { id: "seat-1", name: "Seat 1", type: "SEAT", exclusiveGroupId: "main_space", capacity: 1, guestRateHourly: 17.5, blocksResourceIds: ["private-office"] },
@@ -2052,7 +2064,7 @@ export const RESOURCE_CATALOG: Record<string, Resource> = {
   "seat-4": { id: "seat-4", name: "Seat 4", type: "SEAT", exclusiveGroupId: "main_space", capacity: 1, guestRateHourly: 19 },
   "seat-5": { id: "seat-5", name: "Seat 5", type: "SEAT", exclusiveGroupId: "main_space", capacity: 1, guestRateHourly: 22 },
   "seat-6": { id: "seat-6", name: "Seat 6", type: "SEAT", exclusiveGroupId: "main_space", capacity: 1, guestRateHourly: 22 },
-  "private-office": { id: "private-office", name: "Private Office", type: "ROOM", exclusiveGroupId: "private_office", capacity: 1, guestRateHourly: 39, blocksResourceIds: ["seat-1", "mode-conference"] },
+  "private-office": { id: "private-office", name: "Private Office", type: "ROOM", exclusiveGroupId: "private_office", capacity: 1, guestRateHourly: 49, blocksResourceIds: ["seat-1", "mode-conference"] },
   "mode-conference": { id: "mode-conference", name: "Conference Room", type: "MODE", exclusiveGroupId: "main_space", capacity: 6, guestRateHourly: 62.25, blocksResourceIds: ["private-office"] },
 };
 
@@ -2107,6 +2119,38 @@ export const CONFERENCE_ROOM_CONFIG = {
 
 /** Same value as CONFERENCE_ROOM_CONFIG.maxCapacity, mirrored in apps/functions. */
 export const CONFERENCE_ROOM_MAX_CAPACITY = CONFERENCE_ROOM_CONFIG.maxCapacity;
+
+function pricedMeetingLabels(cents: number): string {
+  return [
+    meetingPriceLabel(cents),
+    `Member ${meetingPriceLabel(applyMeetingSpaceDiscount(cents, "coworking"))}`,
+    `Plus ${meetingPriceLabel(applyMeetingSpaceDiscount(cents, "coworking_plus"))}`,
+  ].join(". ") + ".";
+}
+
+/** Customer-facing Conference Room prices for the booking picker and Spaces. */
+export function conferenceMeetingPriceNote(): string {
+  return `Weekday 4-hour block ${pricedMeetingLabels(CONFERENCE_ROOM_CONFIG.slotPriceCents)} Evenings and weekends ${pricedMeetingLabels(CONFERENCE_ROOM_CONFIG.afterHoursSlotPriceCents)}`;
+}
+
+/** Customer-facing Private Meeting Office prices. Discount is already in the member and Plus figures. */
+export function privateOfficeMeetingPriceNote(): string {
+  const hour = PRIVATE_OFFICE_RATES.guestHourlyCents;
+  const two = hour * 2;
+  const half = PRIVATE_OFFICE_RATES.guestHalfDayCents;
+  const day = PRIVATE_OFFICE_RATES.guestDayCents;
+  const row = (planId: string) => [hour, two, half, day]
+    .map((cents) => meetingPriceLabel(applyMeetingSpaceDiscount(cents, planId)))
+    .join(" / ");
+  return [
+    `${meetingPriceLabel(hour)} for 1 hour.`,
+    `${meetingPriceLabel(two)} for 2 hours.`,
+    `${meetingPriceLabel(half)} for 3–4 hours.`,
+    `${meetingPriceLabel(day)} for 5–9 hours.`,
+    `Member ${row("coworking")}.`,
+    `Plus ${row("coworking_plus")}.`,
+  ].join(" ");
+}
 
 // --- Space Inventory ---
 

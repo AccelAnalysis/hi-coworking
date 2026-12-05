@@ -234,7 +234,7 @@ describe("Phase 2 booking journeys", () => {
       start,
       end,
     });
-    expect(quote.totalCents).toBe(14900);
+    expect(quote.totalCents).toBe(19900);
   });
 
   it("accepts evening and weekend conference requests, blocks overlaps, and lets staff approve a slot", async () => {

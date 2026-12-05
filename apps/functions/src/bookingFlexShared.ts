@@ -3,9 +3,13 @@ import * as admin from "firebase-admin";
 import {
   CONFERENCE_ROOM_SLOT_HOURS,
   CONFERENCE_ROOM_SLOT_PRICE_CENTS,
+  PRIVATE_OFFICE_HOURLY_RATE_CENTS,
+  applyMeetingSpaceDiscount,
+  meetingSpaceDiscountPercent,
   CONFERENCE_SLOT_MESSAGE,
   DESK_SEAT_TIERS,
   GUEST_BOOKING_WINDOW_DAYS,
+  isUnlimitedBookingWindow,
   type ConferenceSlotId,
   type MembershipTier,
   getDeskMembershipTierById,
@@ -68,7 +72,7 @@ export const RESOURCE_CONFIG: Record<string, {
   [PRIVATE_OFFICE_RESOURCE_ID]: {
     name: "Private Office",
     type: "ROOM",
-    guestRateHourlyCents: 3900,
+    guestRateHourlyCents: PRIVATE_OFFICE_HOURLY_RATE_CENTS,
     exclusiveGroupId: "private_office",
     blocksResourceIds: ["seat-1", "mode-conference"],
   },
@@ -299,6 +303,7 @@ export async function bookingWindowDaysFor(uid?: string) {
 
 export async function enforceBookingHorizon(start: number, uid?: string) {
   const days = await bookingWindowDaysFor(uid);
+  if (isUnlimitedBookingWindow(days)) return;
   if (start > Date.now() + days * DAY_MS) {
     throw new HttpsError(
       "failed-precondition",
@@ -551,23 +556,48 @@ export function pricingSegmentsForChoice(choice: BookingChoice, start: number, e
  * Price a resolved choice. Desk tiers, included-hour eligibility and the
  * half-day / day caps come from payments/deskPricing; the conference room is a
  * flat weekday slot. `membershipTier` is the active desk plan (Member / Plus),
- * or undefined for guests and SayHi Connect.
+ * or undefined for guests.
  */
 export function priceChoice(
   choice: BookingChoice,
   start: number,
   end: number,
-  options: { membershipTier?: MembershipTier; includedHoursRemaining?: number; pricingResourceId?: string } = {},
+  options: { membershipTier?: MembershipTier; includedHoursRemaining?: number; pricingResourceId?: string; hourlyOffice?: boolean; planId?: string | null } = {},
 ): ChoicePricing {
+  const meetingName = options.planId && meetingSpaceDiscountPercent(options.planId) > 0
+    ? getTierById(options.planId)?.name ?? null
+    : null;
+  if (isPrivateOfficeResource(choice.resourceId) && options.hourlyOffice) {
+    const hours = (end - start) / 3_600_000;
+    const startMinutes = localMinutes(start);
+    const endMinutes = localMinutes(end) || 24 * 60;
+    const wholeHours = Number.isInteger(hours) && hours >= 1 && hours <= 9
+      && startMinutes >= 8 * 60 && endMinutes <= 17 * 60
+      && startMinutes % 60 === 0 && endMinutes % 60 === 0;
+    if (!wholeHours) {
+      throw new HttpsError("invalid-argument", "The Private Meeting Office books in whole hours from 8:00 AM to 5:00 PM.");
+    }
+    const priced = pricePrivateOffice(hours);
+    return {
+      membershipName: meetingName,
+      includedHoursRemaining: 0,
+      includedHoursApplied: 0,
+      billableHours: hours,
+      hourlyRateCents: PRIVATE_OFFICE_HOURLY_RATE_CENTS,
+      subtotalCents: applyMeetingSpaceDiscount(priced.subtotalCents, options.planId),
+      dailyCapApplied: priced.capApplied !== null,
+      capApplied: priced.capApplied,
+    };
+  }
   if (isPrivateOfficeResource(choice.resourceId) || choice.resourceType === "ROOM") {
     const priced = pricePrivateOffice((end - start) / 3_600_000);
     return {
-      membershipName: null,
+      membershipName: meetingName,
       includedHoursRemaining: 0,
       includedHoursApplied: 0,
       billableHours: priced.billableHours,
       hourlyRateCents: priced.hourlyRateCents,
-      subtotalCents: priced.subtotalCents,
+      subtotalCents: applyMeetingSpaceDiscount(priced.subtotalCents, options.planId),
       dailyCapApplied: priced.capApplied !== null,
       capApplied: priced.capApplied,
     };
@@ -575,12 +605,12 @@ export function priceChoice(
   if (choice.resourceType === "MODE") {
     const conferenceSlot = requireConferenceSlot(start, end);
     return {
-      membershipName: null,
+      membershipName: meetingName,
       includedHoursRemaining: 0,
       includedHoursApplied: 0,
       billableHours: (end - start) / 3_600_000,
       hourlyRateCents: RESOURCE_CONFIG[choice.resourceId]?.guestRateHourlyCents ?? 0,
-      subtotalCents: CONFERENCE_ROOM_SLOT_PRICE_CENTS,
+      subtotalCents: applyMeetingSpaceDiscount(CONFERENCE_ROOM_SLOT_PRICE_CENTS, options.planId),
       dailyCapApplied: false,
       capApplied: null,
       conferenceSlot,
@@ -617,7 +647,8 @@ export function checkoutLineLabel(quote: BookingQuote) {
     const cap = quote.capApplied === "half_day"
       ? " (half-day price)"
       : quote.capApplied === "day" ? " (day price)" : "";
-    return `Private Office · ${hours}${cap}`;
+    const name = quote.capApplied ? "Private Office" : "Private Meeting Office";
+    return `${name} · ${hours}${cap}`;
   }
   const cap = quote.capApplied === "half_day"
     ? " (half-day price)"
@@ -636,6 +667,7 @@ export async function quoteForChoice(
    * planned for earlier days of the same multi-day quote.
    */
   seatMap?: { pricingResourceId?: string; reservedHoursAhead?: number },
+  billing?: { hourlyOffice?: boolean },
 ): Promise<BookingQuote> {
   validateWindow(start, end);
   await enforceBookingHorizon(start, uid);
@@ -663,10 +695,15 @@ export async function quoteForChoice(
     }
   }
 
+  const planId = uid && user && (user.membershipStatus === "active" || user.membershipStatus === "trial") && typeof user.plan === "string"
+    ? user.plan
+    : null;
   const pricing = priceChoice(choice, start, end, {
     membershipTier,
     includedHoursRemaining,
     pricingResourceId: seatMap?.pricingResourceId,
+    hourlyOffice: billing?.hourlyOffice,
+    planId,
   });
   const subtotalCents = pricing.subtotalCents;
 

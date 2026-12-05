@@ -15,6 +15,9 @@ import {
   CONFERENCE_ROOM_MAX_CAPACITY,
   CONFERENCE_ROOM_SLOT_PRICE_CENTS,
   CONFERENCE_SLOT_MESSAGE,
+  PRIVATE_OFFICE_RATES,
+  applyMeetingSpaceDiscount,
+  meetingSpaceDiscountPercent,
   DESK_SEAT_TIERS,
   MEMBERSHIP_TIERS as FUNCTIONS_TIERS,
   getDeskMembershipTierById,
@@ -67,12 +70,12 @@ const price = (plan: DeskPricingPlan, resourceId: string, hours: number, include
   priceDeskSegments({ plan, segments: [{ resourceId, hours }], includedHoursRemaining: included });
 
 describe("membership plans and live Stripe prices", () => {
-  it("defines SayHi Connect $69, Coworking Member $159, Coworking Plus $289 with live price ids", () => {
+  it("defines Coworking Connect $69, Coworking Member $159, Coworking Plus $289 with live price ids", () => {
     for (const tiers of [FUNCTIONS_TIERS, shared.MEMBERSHIP_TIERS]) {
       const byId = Object.fromEntries(tiers.map((tier) => [tier.id, tier]));
-      expect(byId.virtual).toMatchObject({ name: "SayHi Connect", amountCents: 6900, includedHoursPerMonth: 0, bookingWindowDays: 14, stripePriceId: LIVE.virtual, stripeLookupKey: "hic_sayhi_connect_monthly", overageDiscountPercent: 0 });
-      expect(byId.coworking).toMatchObject({ name: "Coworking Member", amountCents: 15900, includedHoursPerMonth: 36, bookingWindowDays: 90, stripePriceId: LIVE.coworking, stripeLookupKey: "hic_coworking_member_monthly", overageDiscountPercent: 20, includedSeatTiers: ["basic", "window"] });
-      expect(byId.coworking_plus).toMatchObject({ name: "Coworking Plus", amountCents: 28900, includedHoursPerMonth: 54, bookingWindowDays: 90, stripePriceId: LIVE.coworking_plus, stripeLookupKey: "hic_coworking_plus_monthly", overageDiscountPercent: 30, includedSeatTiers: ["basic", "window", "equipped"] });
+      expect(byId.virtual).toMatchObject({ name: "Coworking Connect", amountCents: 6900, includedHoursPerMonth: 10, bookingWindowDays: 14, stripePriceId: LIVE.virtual, stripeLookupKey: "hic_sayhi_connect_monthly", overageDiscountPercent: 10, includedSeatTiers: ["basic", "window", "equipped"] });
+      expect(byId.coworking).toMatchObject({ name: "Coworking Member", amountCents: 15900, includedHoursPerMonth: 20, bookingWindowDays: 30, stripePriceId: LIVE.coworking, stripeLookupKey: "hic_coworking_member_monthly", overageDiscountPercent: 20, includedSeatTiers: ["basic", "window"] });
+      expect(byId.coworking_plus).toMatchObject({ name: "Coworking Plus", amountCents: 28900, includedHoursPerMonth: 30, bookingWindowDays: 10000, stripePriceId: LIVE.coworking_plus, stripeLookupKey: "hic_coworking_plus_monthly", overageDiscountPercent: 30, includedSeatTiers: ["basic", "window", "equipped"] });
       for (const id of Object.keys(LEGACY) as Array<keyof typeof LEGACY>) {
         expect(byId[id].legacyStripePriceIds).toEqual([LEGACY[id]]);
       }
@@ -105,24 +108,35 @@ describe("membership plans and live Stripe prices", () => {
     expect(getTierByPriceId("")).toBeUndefined();
   });
 
-  it("retires Virtual Office / Virtual Plus wording and promises Accel Procurement Growth (not Founders) on every plan", () => {
+  it("names the plans without Accel Procurement or retired virtual-plan wording", () => {
     for (const tier of [...FUNCTIONS_TIERS, ...shared.MEMBERSHIP_TIERS]) {
-      expect(`${tier.name} ${tier.features.join(" ")}`).not.toMatch(/Virtual Office|Virtual Plus/);
-    }
-    for (const tier of [...FUNCTIONS_TIERS, ...shared.MEMBERSHIP_TIERS]) {
-      expect(tier.features).toContain("Accel Procurement Growth included");
+      expect(`${tier.name} ${tier.features.join(" ")}`).not.toMatch(/Virtual Office|Virtual Plus|Accel Procurement|SayHi Connect/);
       expect(tier.features.join(" ")).not.toMatch(/Founders/);
     }
-    for (const tier of shared.MEMBERSHIP_TIERS) expect(tier.includesApGrowth).toBe(true);
-    expect(getTierById("virtual")!.features.join(" ")).toMatch(/No mail service/);
+    for (const tier of shared.MEMBERSHIP_TIERS) expect(tier.includesApGrowth).toBe(false);
+    expect(getTierById("virtual")!.features).toEqual([
+      "10% off regular rates",
+      "Book up to 14 days ahead",
+      "10 included hours",
+      "Access to SayHi Free Events",
+    ]);
+    expect(getTierById("coworking")!.features).toContain("10% off meeting space");
+    expect(getTierById("coworking_plus")!.features).toContain("15% off meeting space");
+    expect(getTierById("virtual")!.features.join(" ")).not.toMatch(/meeting space/);
+    expect(getTierById("coworking_plus")!.features).toContain("No limit on booking ahead");
+    expect(getTierById("coworking_plus")!.features).toContain("Exclusive Event Access");
   });
 
-  it("gives only Member and Plus desk-plan pricing; SayHi Connect books at guest rates", () => {
-    expect(getDeskMembershipTierById("virtual")).toBeUndefined();
-    expect(deskPricingPlanFor("virtual")).toBe("guest");
+  it("prices Coworking Connect at 10% off with included hours, and Member and Plus on their plans", () => {
+    expect(getDeskMembershipTierById("virtual")?.id).toBe("virtual");
+    expect(deskPricingPlanFor("virtual")).toBe("connect");
+    expect(shared.deskPricingPlanFor("virtual")).toBe("connect");
     expect(deskPricingPlanFor(undefined)).toBe("guest");
     expect(deskPricingPlanFor("coworking")).toBe("member");
     expect(deskPricingPlanFor("coworking_plus")).toBe("plus");
+    expect(price("connect", "seat-1", 1, 0).subtotalCents).toBe(1575);
+    expect(price("connect", "seat-1", 1, 10).subtotalCents).toBe(0);
+    expect(shared.priceDeskSegments({ plan: "connect", segments: [{ resourceId: "seat-1", hours: 1 }], includedHoursRemaining: 0 }).subtotalCents).toBe(1575);
   });
 });
 
@@ -375,7 +389,7 @@ describe("no stale pricing in active surfaces", () => {
       const source = readFileSync(file, "utf8");
       expect(source, file).not.toMatch(/GUEST_DAILY_CAP_CENTS|dailyCapCents|11500|CONFERENCE_ROOM_HOURLY_RATE_CENTS|hourlyRateCents: 9900/);
       expect(source, file).not.toMatch(/Virtual Office|Virtual Plus/);
-      expect(source, file).not.toMatch(/includedHoursPerMonth: (10|15),/);
+      expect(source, file).not.toMatch(/includedHoursPerMonth: 15,/);
       expect(source, file).not.toMatch(/amountCents: (4900|12900|19900),/);
     }
   });
@@ -389,30 +403,88 @@ describe("private office pricing and conflicts", () => {
     resourceType: "ROOM",
   };
 
-  it("mirrors $39 / $99 / $149 in shared and functions", () => {
+  it("mirrors $49 / $129 / $199 in shared and functions", () => {
     expect(shared.PRIVATE_OFFICE_RATES).toMatchObject({
-      guestHourlyCents: 3900,
-      guestHalfDayCents: 9900,
-      guestDayCents: 14900,
+      guestHourlyCents: 4900,
+      guestHalfDayCents: 12900,
+      guestDayCents: 19900,
     });
-    expect(shared.pricePrivateOffice(1).subtotalCents).toBe(3900);
-    expect(shared.pricePrivateOffice(3).subtotalCents).toBe(9900);
-    expect(shared.pricePrivateOffice(4).subtotalCents).toBe(9900);
+    expect(PRIVATE_OFFICE_RATES).toEqual(shared.PRIVATE_OFFICE_RATES);
+    expect(shared.pricePrivateOffice(1).subtotalCents).toBe(4900);
+    expect(shared.pricePrivateOffice(2).subtotalCents).toBe(9800);
+    expect(shared.pricePrivateOffice(2).capApplied).toBe(null);
+    expect(shared.pricePrivateOffice(3).subtotalCents).toBe(12900);
+    expect(shared.pricePrivateOffice(4).subtotalCents).toBe(12900);
     expect(shared.pricePrivateOffice(4).capApplied).toBe("half_day");
-    expect(shared.pricePrivateOffice(5).subtotalCents).toBe(14900);
-    expect(shared.pricePrivateOffice(9).subtotalCents).toBe(14900);
+    expect(shared.pricePrivateOffice(5).subtotalCents).toBe(19900);
+    expect(shared.pricePrivateOffice(9).subtotalCents).toBe(19900);
     expect(shared.pricePrivateOffice(9).capApplied).toBe("day");
+    expect(pricePrivateOffice(1).subtotalCents).toBe(4900);
+    expect(pricePrivateOffice(4).subtotalCents).toBe(12900);
+    expect(pricePrivateOffice(9).subtotalCents).toBe(19900);
   });
 
-  it("prices the office at guest room rates even for members and Plus", () => {
-    expect(priceChoice(office, at(8), at(9))).toMatchObject({ subtotalCents: 3900, includedHoursApplied: 0, capApplied: null });
-    expect(priceChoice(office, at(8), at(12))).toMatchObject({ subtotalCents: 9900, capApplied: "half_day", includedHoursApplied: 0 });
-    expect(priceChoice(office, at(8), at(17))).toMatchObject({ subtotalCents: 14900, capApplied: "day", includedHoursApplied: 0 });
-    expect(priceChoice(office, at(8), at(17), { membershipTier: plus, includedHoursRemaining: 54 })).toMatchObject({
-      subtotalCents: 14900,
-      includedHoursApplied: 0,
-      membershipName: null,
+  it("caps a meeting-path office stay, then applies the meeting discount", () => {
+    expect(priceChoice(office, at(8), at(9), { hourlyOffice: true })).toMatchObject({
+      subtotalCents: 4900, hourlyRateCents: 4900, capApplied: null, billableHours: 1, membershipName: null,
     });
+    expect(priceChoice(office, at(8), at(10), { hourlyOffice: true })).toMatchObject({ subtotalCents: 9800, capApplied: null });
+    expect(priceChoice(office, at(8), at(11), { hourlyOffice: true })).toMatchObject({
+      subtotalCents: 12900, capApplied: "half_day", billableHours: 3,
+    });
+    expect(priceChoice(office, at(8), at(12), { hourlyOffice: true })).toMatchObject({ subtotalCents: 12900, capApplied: "half_day" });
+    expect(priceChoice(office, at(8), at(13), { hourlyOffice: true })).toMatchObject({ subtotalCents: 19900, capApplied: "day" });
+    expect(priceChoice(office, at(8), at(17), { hourlyOffice: true })).toMatchObject({ subtotalCents: 19900, capApplied: "day" });
+    expect(() => priceChoice(office, at(8), at(12, 30), { hourlyOffice: true })).toThrow(/whole hours/);
+
+    const member = { hourlyOffice: true, planId: "coworking" };
+    expect(priceChoice(office, at(8), at(9), member)).toMatchObject({ subtotalCents: 4410, membershipName: "Coworking Member" });
+    expect(priceChoice(office, at(8), at(10), member)).toMatchObject({ subtotalCents: 8820 });
+    expect(priceChoice(office, at(8), at(11), member)).toMatchObject({ subtotalCents: 11610, capApplied: "half_day" });
+    expect(priceChoice(office, at(8), at(12), member)).toMatchObject({ subtotalCents: 11610 });
+    expect(priceChoice(office, at(8), at(17), member)).toMatchObject({ subtotalCents: 17910, capApplied: "day" });
+
+    const plusPlan = { hourlyOffice: true, planId: "coworking_plus" };
+    expect(priceChoice(office, at(8), at(9), plusPlan)).toMatchObject({ subtotalCents: 4165, membershipName: "Coworking Plus" });
+    expect(priceChoice(office, at(8), at(10), plusPlan)).toMatchObject({ subtotalCents: 8330 });
+    expect(priceChoice(office, at(8), at(12), plusPlan)).toMatchObject({ subtotalCents: 10965, capApplied: "half_day" });
+    expect(priceChoice(office, at(8), at(17), plusPlan)).toMatchObject({ subtotalCents: 16915, capApplied: "day" });
+
+    expect(priceChoice(office, at(8), at(17), { hourlyOffice: true, planId: "virtual" })).toMatchObject({
+      subtotalCents: 19900, membershipName: null,
+    });
+    expect(applyMeetingSpaceDiscount(24900, "coworking")).toBe(22410);
+    expect(applyMeetingSpaceDiscount(24900, "coworking_plus")).toBe(21165);
+    expect(applyMeetingSpaceDiscount(24900, "virtual")).toBe(24900);
+    expect(applyMeetingSpaceDiscount(29900, "coworking")).toBe(26910);
+    expect(applyMeetingSpaceDiscount(29900, "coworking_plus")).toBe(25415);
+    expect(shared.applyMeetingSpaceDiscount(29900, "coworking_plus")).toBe(25415);
+    expect(shared.meetingSpaceDiscountPercent("virtual")).toBe(0);
+    expect(meetingSpaceDiscountPercent("coworking")).toBe(shared.meetingSpaceDiscountPercent("coworking"));
+  });
+
+  it("prices the office without desk included hours, and discounts only Member and Plus", () => {
+    expect(priceChoice(office, at(8), at(9))).toMatchObject({ subtotalCents: 4900, includedHoursApplied: 0, capApplied: null });
+    expect(priceChoice(office, at(8), at(12))).toMatchObject({ subtotalCents: 12900, capApplied: "half_day", includedHoursApplied: 0 });
+    expect(priceChoice(office, at(8), at(17))).toMatchObject({ subtotalCents: 19900, capApplied: "day", includedHoursApplied: 0 });
+    expect(priceChoice(office, at(8), at(17), { membershipTier: plus, includedHoursRemaining: 54, planId: "coworking_plus" })).toMatchObject({
+      subtotalCents: 16915,
+      includedHoursApplied: 0,
+      membershipName: "Coworking Plus",
+    });
+  });
+
+  it("discounts the weekday conference block for Member and Plus only", () => {
+    const conference: BookingChoice = {
+      kind: "single",
+      resourceId: "mode-conference",
+      resourceName: "Conference Room",
+      resourceType: "MODE",
+    };
+    expect(priceChoice(conference, at(8), at(12))).toMatchObject({ subtotalCents: 24900, includedHoursApplied: 0 });
+    expect(priceChoice(conference, at(8), at(12), { planId: "virtual" })).toMatchObject({ subtotalCents: 24900, membershipName: null });
+    expect(priceChoice(conference, at(13), at(17), { planId: "coworking" })).toMatchObject({ subtotalCents: 22410, membershipName: "Coworking Member" });
+    expect(priceChoice(conference, at(8), at(12), { planId: "coworking_plus" })).toMatchObject({ subtotalCents: 21165, membershipName: "Coworking Plus" });
   });
 
   it("is mutually exclusive with D1 and the weekday conference room, not D2–D6", () => {
@@ -443,7 +515,10 @@ describe("same-day full-day upgrade deltas", () => {
     expect(shared.priceUpgradeToFullDay({ resourceId: "seat-1", plan: "guest", includedHoursRemaining: 0, includedHoursApplied: 0, paidCents: 2900 })).toMatchObject({ targetCents: 4900, deltaCents: 2000 });
     expect(shared.priceUpgradeToFullDay({ resourceId: "seat-3", plan: "guest", includedHoursRemaining: 0, includedHoursApplied: 0, paidCents: 3900 })).toMatchObject({ targetCents: 6500, deltaCents: 2600 });
     expect(shared.priceUpgradeToFullDay({ resourceId: "seat-5", plan: "guest", includedHoursRemaining: 0, includedHoursApplied: 0, paidCents: 4900 })).toMatchObject({ targetCents: 7900, deltaCents: 3000 });
-    expect(shared.priceUpgradeToFullDay({ resourceId: "private-office", plan: "guest", includedHoursRemaining: 0, includedHoursApplied: 0, paidCents: 9900 })).toMatchObject({ targetCents: 14900, deltaCents: 5000 });
+    expect(shared.priceUpgradeToFullDay({ resourceId: "private-office", plan: "guest", includedHoursRemaining: 0, includedHoursApplied: 0, paidCents: 12900 })).toMatchObject({ targetCents: 19900, deltaCents: 7000 });
+    expect(shared.priceUpgradeToFullDay({ resourceId: "private-office", plan: "member", includedHoursRemaining: 0, includedHoursApplied: 0, paidCents: 11610 })).toMatchObject({ targetCents: 17910, deltaCents: 6300 });
+    expect(shared.priceUpgradeToFullDay({ resourceId: "private-office", plan: "plus", includedHoursRemaining: 0, includedHoursApplied: 0, paidCents: 10965 })).toMatchObject({ targetCents: 16915, deltaCents: 5950 });
+    expect(shared.priceUpgradeToFullDay({ resourceId: "private-office", plan: "connect", includedHoursRemaining: 0, includedHoursApplied: 0, paidCents: 12900 })).toMatchObject({ targetCents: 19900, deltaCents: 7000 });
   });
 
   it("is $0 when a member still has enough included hours, deducting only the incremental hours", () => {

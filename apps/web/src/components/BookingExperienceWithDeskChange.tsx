@@ -23,12 +23,13 @@ import { fallbackSeatMap, loadPublishedSeatMap, type SeatMapLayoutView } from "@
 import { SEATMAP_BOOKING_V2, SEAT_MAP_PICKER } from "@/lib/seatMapPickerFlag";
 import {
   CONFERENCE_MEETING_HOURS,
-  CONFERENCE_ROOM_CONFIG,
   DESK_DURATION_PRESETS,
   conferenceWindowsForDate,
   formatUsdCents,
   isSundayDateKey,
   MEMBERSHIP_TIERS,
+  conferenceMeetingPriceNote,
+  privateOfficeMeetingPriceNote,
   SEAT_CATALOG,
   STAFF_ONLY_SEAT_RESOURCE_ID,
   PRIVATE_OFFICE_RESOURCE_ID,
@@ -144,6 +145,7 @@ const createQuote = httpsCallable<
     deskChangePlanId?: string;
     start: number;
     end: number;
+    hourly?: boolean;
   },
   Quote
 >(functions, "booking_createQuote");
@@ -156,6 +158,7 @@ const beginCheckout = httpsCallable<
     end: number;
     successUrl: string;
     cancelUrl: string;
+    hourly?: boolean;
     guest?: {
       name: string;
       email: string;
@@ -361,6 +364,18 @@ function selectionKey(selection: Selection | null) {
 
 const BOOKING_HOURS_MESSAGE = "Hi Coworking is open Monday to Friday, 8 AM to 5 PM.";
 
+const MEETING_SPACES = [
+  { id: "mode-conference", label: "Conference Room" },
+  { id: "private-office", label: "Private Meeting Office" },
+] as const;
+
+const OFFICE_OPEN_MINUTES = 8 * 60;
+const OFFICE_CLOSE_MINUTES = 17 * 60;
+
+function meetingSpaceLabel(resourceId: string) {
+  return MEETING_SPACES.find((space) => space.id === resourceId)?.label ?? "Conference Room";
+}
+
 function isWeekendDate(value: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const day = new Date(`${value}T12:00:00Z`).getUTCDay();
@@ -386,10 +401,18 @@ function rangeOpen(schedule: DaySchedule | null, dateValue: string, start: strin
     && endValuesForStart(schedule, start).includes(end);
 }
 
+/** Private Meeting Office hours are whole hours, 8 AM–5 PM, weekdays. A loaded calendar can close a day; a failed calendar read still offers those hours. */
+function officeHourOpen(schedule: DaySchedule | null, dateValue: string, start: string, end: string) {
+  if (isWeekendDate(dateValue)) return false;
+  if (!schedule) return true;
+  if (!schedule.isOpen) return false;
+  return rangeOpen(schedule, dateValue, start, end);
+}
+
 export default function BookingExperienceWithDeskChange() {
   const { user, loading: authLoading } = useAuth();
-  const { isOffered } = useResourceOffering();
-  const officeOffered = isOffered(PRIVATE_OFFICE_RESOURCE_ID);
+  const { isOffered, loaded: offeringLoaded } = useResourceOffering();
+  const officeOffered = offeringLoaded && isOffered(PRIVATE_OFFICE_RESOURCE_ID);
   const todayAtFacility = useMemo(() => facilityDateValue(), []);
   const requestedStartRef = useRef<string | null>(null);
   const requestedDurationRef = useRef<number | null>(null);
@@ -402,6 +425,7 @@ export default function BookingExperienceWithDeskChange() {
   const [loadingSchedule, setLoadingSchedule] = useState(false);
   const [findingNextOpen, setFindingNextOpen] = useState(false);
   const [preferredResourceId, setPreferredResourceId] = useState<string | null>(null);
+  const [meetingSpaceId, setMeetingSpaceId] = useState<(typeof MEETING_SPACES)[number]["id"]>("mode-conference");
   const [options, setOptions] = useState<AvailabilityOption[]>([]);
   const [deskChangeOptions, setDeskChangeOptions] = useState<DeskChangePlan[]>([]);
   const [selection, setSelection] = useState<Selection | null>(null);
@@ -444,9 +468,12 @@ export default function BookingExperienceWithDeskChange() {
     if (Number.isFinite(requestedDuration) && requestedDuration > 0) {
       requestedDurationRef.current = requestedDuration;
     }
-    if (requestedResource) {
+    if (requestedResource && (requestedResource === "private-office" || requestedResource === "mode-conference" || requestedResource === "meetings" || requestedResource.startsWith("mode-"))) {
+      setIntent("MEETING");
+      if (requestedResource === "private-office") setMeetingSpaceId("private-office");
+    } else if (requestedResource) {
       setPreferredResourceId(requestedResource);
-      setIntent(requestedResource.startsWith("mode-") ? "MEETING" : "DESK");
+      setIntent("DESK");
     }
     if (params.get("checkout") === "cancelled") {
       setNotice("Checkout was cancelled. No booking was confirmed.");
@@ -521,7 +548,7 @@ export default function BookingExperienceWithDeskChange() {
     setSelection(null);
     setQuote(null);
     setReviewOpen(false);
-  }, [intent, dateValue, startValue, endValue]);
+  }, [intent, dateValue, startValue, endValue, meetingSpaceId]);
 
   const startOptions = useMemo(
     () => intervalStartValues(schedule, dateValue),
@@ -547,17 +574,44 @@ export default function BookingExperienceWithDeskChange() {
   // Meeting room: one Date / Start / End picker, like desks. Windows come from
   // shared config (weekday daytime books instantly; evenings and weekends are
   // by request); prices come from the server quote or slot list.
-  const afterHours = useAfterHoursConferenceSlots(dateValue, hydrated && intent === "MEETING");
-  const loadingMeetingTimes = intent === "MEETING" && (loadingSchedule || afterHours.loading || afterHours.date !== dateValue);
+  useEffect(() => {
+    if (!offeringLoaded || officeOffered || meetingSpaceId !== "private-office") return;
+    setMeetingSpaceId("mode-conference");
+  }, [offeringLoaded, officeOffered, meetingSpaceId]);
+
+  const officeBooking = intent === "MEETING" && meetingSpaceId === "private-office";
+  const afterHours = useAfterHoursConferenceSlots(dateValue, hydrated && intent === "MEETING" && !officeBooking);
+  const loadingMeetingTimes = intent === "MEETING" && !officeBooking && (loadingSchedule || afterHours.loading || afterHours.date !== dateValue);
   const meetingWindows = useMemo(() => {
-    if (intent !== "MEETING") return [];
+    if (intent !== "MEETING" || officeBooking) return [];
     return conferenceWindowsForDate(dateValue).filter((item) => (
       item.booking === "instant"
         ? rangeOpen(schedule, dateValue, item.start, item.end)
         : afterHours.date === dateValue
           && afterHours.slots.some((slot) => slot.start === item.start && slot.end === item.end && slot.available)
     ));
-  }, [intent, dateValue, schedule, afterHours.date, afterHours.slots]);
+  }, [intent, officeBooking, dateValue, schedule, afterHours.date, afterHours.slots]);
+  const officeStartOptions = useMemo(() => {
+    if (!officeBooking) return [];
+    const options: TimeRangeOption[] = [];
+    for (let minutes = OFFICE_OPEN_MINUTES; minutes < OFFICE_CLOSE_MINUTES; minutes += 60) {
+      const start = minutesToValue(minutes);
+      const hasEnd = Array.from({ length: (OFFICE_CLOSE_MINUTES - minutes) / 60 }, (_, index) => minutesToValue(minutes + (index + 1) * 60))
+        .some((end) => officeHourOpen(schedule, dateValue, start, end));
+      if (hasEnd) options.push({ value: start, label: clockOptionLabel(start) });
+    }
+    return options;
+  }, [officeBooking, schedule, dateValue]);
+  const officeEndOptions = useMemo(() => {
+    if (!officeBooking || !startValue) return [];
+    const startMinutes = timeValueToMinutes(startValue);
+    const options: TimeRangeOption[] = [];
+    for (let minutes = startMinutes + 60; minutes <= OFFICE_CLOSE_MINUTES; minutes += 60) {
+      const end = minutesToValue(minutes);
+      if (officeHourOpen(schedule, dateValue, startValue, end)) options.push({ value: end, label: clockOptionLabel(end) });
+    }
+    return options;
+  }, [officeBooking, schedule, dateValue, startValue]);
   const meetingStartOptions: TimeRangeOption[] = Array.from(new Set(meetingWindows.map((item) => item.start)))
     .map((value) => ({ value, label: clockOptionLabel(value) }));
   const meetingEndOptions: TimeRangeOption[] = meetingWindows
@@ -566,13 +620,36 @@ export default function BookingExperienceWithDeskChange() {
   const selectedMeetingWindow = meetingWindows.find((item) => item.start === startValue && item.end === endValue);
 
   useEffect(() => {
-    if (intent !== "MEETING" || loadingMeetingTimes) return;
+    if (intent !== "MEETING" || officeBooking || loadingMeetingTimes) return;
     if (selectedMeetingWindow) return;
     const sameStart = meetingWindows.find((item) => item.start === startValue);
     const next = sameStart ?? meetingWindows[0];
     setStartValue(next?.start ?? "");
     setEndValue(next?.end ?? "");
-  }, [intent, loadingMeetingTimes, selectedMeetingWindow, meetingWindows, startValue]);
+  }, [intent, officeBooking, loadingMeetingTimes, selectedMeetingWindow, meetingWindows, startValue]);
+
+  useEffect(() => {
+    if (!officeBooking || loadingSchedule) return;
+    if (officeStartOptions.length === 0) {
+      if (startValue || endValue) {
+        setStartValue("");
+        setEndValue("");
+      }
+      return;
+    }
+    const start = officeStartOptions.some((item) => item.value === startValue)
+      ? startValue
+      : officeStartOptions[0].value;
+    const startMinutes = timeValueToMinutes(start);
+    const ends: string[] = [];
+    for (let minutes = startMinutes + 60; minutes <= OFFICE_CLOSE_MINUTES; minutes += 60) {
+      const end = minutesToValue(minutes);
+      if (officeHourOpen(schedule, dateValue, start, end)) ends.push(end);
+    }
+    const end = ends.includes(endValue) ? endValue : ends[0] ?? "";
+    if (start !== startValue) setStartValue(start);
+    if (end !== endValue) setEndValue(end);
+  }, [officeBooking, loadingSchedule, officeStartOptions, schedule, dateValue, startValue, endValue]);
 
   function applyRange(start: string, end: string) {
     setStartValue(start);
@@ -635,6 +712,11 @@ export default function BookingExperienceWithDeskChange() {
         ...selectionInput(nextSelection),
         start: bookingWindow.start,
         end: bookingWindow.end,
+        ...(intent === "MEETING"
+          && nextSelection.kind === "single"
+          && nextSelection.option.resourceId === "private-office"
+          ? { hourly: true }
+          : {}),
       });
       setQuote(result.data);
     } catch (caught) {
@@ -667,8 +749,10 @@ export default function BookingExperienceWithDeskChange() {
       setDeskChangeOptions(intent === "DESK" ? result.data.deskChangeOptions || [] : []);
 
       if (intent === "MEETING") {
-        const meeting = result.data.options.find((option) => option.available);
-        if (meeting) await loadQuote({ kind: "single", option: meeting });
+        const meeting = result.data.options.find((option) => option.resourceId === meetingSpaceId);
+        setOptions(meeting ? [meeting] : []);
+        if (meeting?.available) await loadQuote({ kind: "single", option: meeting });
+        else setError(`${meetingSpaceLabel(meetingSpaceId)} is not available for that time.`);
         return;
       }
 
@@ -730,6 +814,9 @@ export default function BookingExperienceWithDeskChange() {
         ...selectionInput(selection),
         start: bookingWindow.start,
         end: bookingWindow.end,
+        ...(intent === "MEETING" && selection.kind === "single" && selection.option.resourceId === "private-office"
+          ? { hourly: true }
+          : {}),
         successUrl: `${origin}/book/complete`,
         cancelUrl: `${origin}/book?checkout=cancelled`,
         ...(!user
@@ -803,7 +890,7 @@ export default function BookingExperienceWithDeskChange() {
     return seat ? `${SEAT_TIERS[seat.tierId].name} seat` : fallback;
   }
   const selectedKey = selectionKey(selection);
-  const meetingOption = options.find((option) => option.type === "MODE");
+  const meetingOption = options.find((option) => option.resourceId === meetingSpaceId);
   const remainingAfterBooking = quote
     ? Math.max(0, quote.includedHoursRemaining - quote.includedHoursApplied)
     : 0;
@@ -816,7 +903,6 @@ export default function BookingExperienceWithDeskChange() {
     <AppShell>
       <main className="mx-auto w-full max-w-6xl px-4 py-7 sm:px-6 lg:py-11">
         <header className="max-w-3xl">
-          <p className="text-sm font-medium text-slate-500">Book a space</p>
           <h1 className="mt-2 text-3xl font-semibold tracking-tight text-slate-950 sm:text-4xl">
             Start with the space you need.
           </h1>
@@ -861,15 +947,15 @@ export default function BookingExperienceWithDeskChange() {
               onClick={() => chooseIntent("MEETING")}
               className={`flex min-h-28 items-start gap-4 rounded-2xl border p-5 text-left transition ${
                 intent === "MEETING"
-                  ? "border-slate-950 bg-slate-950 text-white"
+                  ? "border-[#101D4B] bg-[#101D4B] text-white"
                   : "border-slate-200 bg-white text-slate-950 hover:border-slate-400"
               }`}
             >
               <Users className="mt-0.5 h-6 w-6 shrink-0" />
               <span>
-                <span className="block text-lg font-semibold">Meeting room</span>
+                <span className="block text-lg font-semibold">Book for Meetings</span>
                 <span className={`mt-1 block text-sm leading-6 ${intent === "MEETING" ? "text-slate-300" : "text-slate-600"}`}>
-                  Seats {CONFERENCE_ROOM_CONFIG.maxCapacity}. Book {CONFERENCE_MEETING_HOURS} hours on a weekday, an evening, or a Saturday.
+                  Conference Room or Private Meeting Office
                 </span>
               </span>
             </button>
@@ -883,7 +969,9 @@ export default function BookingExperienceWithDeskChange() {
                 <h2 className="text-xl font-semibold text-slate-950">2. When do you need it?</h2>
                 <p id="booking-hours-note" className="mt-1 text-sm text-slate-600">
                   {intent === "MEETING"
-                    ? `Meetings run ${CONFERENCE_MEETING_HOURS} hours. Weekdays from 8 AM to 5 PM book right away; evenings and Saturdays are by request.`
+                    ? officeBooking
+                      ? "Whole hours, Monday to Friday, 8 AM to 5 PM."
+                      : `The Conference Room runs ${CONFERENCE_MEETING_HOURS} hours. Weekdays from 8 AM to 5 PM book right away; evenings and Saturdays are by request.`
                     : `${BOOKING_HOURS_MESSAGE} Times come from the current operating calendar, including closures.`}
                 </p>
               </div>
@@ -891,23 +979,64 @@ export default function BookingExperienceWithDeskChange() {
             </div>
 
             {intent === "MEETING" ? (
-              <TimeRangeFields
-                testId="meeting-time-range"
-                dateValue={dateValue}
-                minDate={todayAtFacility}
-                onDateChange={setDateValue}
-                startValue={startValue}
-                startOptions={meetingStartOptions}
-                onStartChange={(value) => {
-                  const match = meetingWindows.find((item) => item.start === value);
-                  applyRange(value, match?.end ?? "");
-                }}
-                endValue={endValue}
-                endOptions={meetingEndOptions}
-                onEndChange={setEndValue}
-                loading={loadingMeetingTimes}
-                describedBy="booking-hours-note booking-day-status"
-              />
+              <>
+                <fieldset className="mt-5" data-testid="meeting-space-picker" data-office-offered={officeOffered ? "yes" : "no"}>
+                  <legend className="text-sm font-medium text-[#101D4B]">Space</legend>
+                  <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                    {MEETING_SPACES.filter((space) => officeOffered || space.id !== "private-office").map((space) => {
+                      const selected = meetingSpaceId === space.id;
+                      return (
+                        <button
+                          key={space.id}
+                          type="button"
+                          aria-pressed={selected}
+                          onClick={() => setMeetingSpaceId(space.id)}
+                          className={`min-h-14 rounded-2xl border px-4 py-3 text-left text-base font-semibold transition focus-visible:outline focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-[#101D4B] ${
+                            selected
+                              ? "border-[#101D4B] bg-[#101D4B] text-white"
+                              : "border-[#C5CADB] bg-white text-[#101D4B] hover:bg-[#EEF0F6]"
+                          }`}
+                        >
+                          {space.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="mt-3 text-sm leading-6 text-slate-600" data-testid="meeting-price-note">
+                    {officeBooking ? privateOfficeMeetingPriceNote() : conferenceMeetingPriceNote()}
+                  </p>
+                </fieldset>
+                <TimeRangeFields
+                  testId="meeting-time-range"
+                  dateValue={dateValue}
+                  minDate={todayAtFacility}
+                  onDateChange={setDateValue}
+                  startValue={startValue}
+                  startOptions={officeBooking ? officeStartOptions : meetingStartOptions}
+                  onStartChange={(value) => {
+                    if (officeBooking) {
+                      const startMinutes = timeValueToMinutes(value);
+                      let nextEnd = "";
+                      for (let minutes = startMinutes + 60; minutes <= OFFICE_CLOSE_MINUTES; minutes += 60) {
+                        const end = minutesToValue(minutes);
+                        if (officeHourOpen(schedule, dateValue, value, end)) {
+                          nextEnd = end;
+                          break;
+                        }
+                      }
+                      applyRange(value, nextEnd);
+                      return;
+                    }
+                    const match = meetingWindows.find((item) => item.start === value);
+                    applyRange(value, match?.end ?? "");
+                  }}
+                  endValue={endValue}
+                  endOptions={officeBooking ? officeEndOptions : meetingEndOptions}
+                  onEndChange={setEndValue}
+                  loading={officeBooking ? loadingSchedule : loadingMeetingTimes}
+                  describedBy="booking-hours-note booking-day-status"
+                />
+              </>
             ) : (
               <TimeRangeFields
                 testId="desk-time-range"
@@ -972,15 +1101,17 @@ export default function BookingExperienceWithDeskChange() {
               </fieldset>
             ) : null}
 
-            {(intent === "MEETING" ? loadingMeetingTimes : loadingSchedule) ? (
+            {(intent === "MEETING" ? (officeBooking ? loadingSchedule : loadingMeetingTimes) : loadingSchedule) ? (
               <p className="mt-4 flex items-center gap-2 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading available hours…</p>
-            ) : (intent === "MEETING" ? meetingStartOptions.length === 0 : startOptions.length === 0) ? (
+            ) : (intent === "MEETING" ? (officeBooking ? officeStartOptions.length === 0 : meetingStartOptions.length === 0) : startOptions.length === 0) ? (
               <div className="mt-4 flex flex-col gap-3 border-l-2 border-slate-300 pl-4 sm:flex-row sm:items-center sm:justify-between">
                 <p id="booking-day-status" role="status" className="text-sm text-slate-600">
                   {intent === "MEETING"
-                    ? afterHours.error || (isSundayDateKey(dateValue)
-                      ? "The meeting room isn't available on Sundays. Choose another date."
-                      : "No meeting times are open on this date. Choose another date.")
+                    ? officeBooking
+                      ? "No whole hours are open on this date. Choose a weekday."
+                      : afterHours.error || (isSundayDateKey(dateValue)
+                        ? "The Conference Room isn't available on Sundays. Choose another date."
+                        : "No Conference Room times are open on this date. Choose another date.")
                     : closedDayMessage(dateValue, schedule)}
                 </p>
                 <button
@@ -993,7 +1124,7 @@ export default function BookingExperienceWithDeskChange() {
                   Find next open day
                 </button>
               </div>
-            ) : intent === "MEETING" && selectedMeetingWindow?.booking === "request" ? (
+            ) : intent === "MEETING" && !officeBooking && selectedMeetingWindow?.booking === "request" ? (
               <AfterHoursConferenceRequest
                 date={dateValue}
                 window={selectedMeetingWindow}
@@ -1156,11 +1287,11 @@ export default function BookingExperienceWithDeskChange() {
 
         {intent === "MEETING" && options.length > 0 ? (
           <section className="mt-10 border-t border-slate-200 pt-7">
-            <h2 className="text-xl font-semibold text-slate-950">3. Meeting room availability</h2>
+            <h2 className="text-xl font-semibold text-slate-950">3. {meetingSpaceLabel(meetingSpaceId)}</h2>
             {meetingOption?.available && quote ? (
               <div className="mt-4 flex flex-col gap-4 border-y border-slate-200 py-5 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <p className="font-semibold text-slate-950">Available for your full meeting</p>
+                  <p className="font-semibold text-slate-950">{meetingSpaceLabel(meetingSpaceId)} is available</p>
                   <p className="mt-1 text-sm text-slate-600">
                     {formatFacilityDate(bookingWindow.start)} · {formatFacilityTime(bookingWindow.start)}–{formatFacilityTime(bookingWindow.end)}
                   </p>
@@ -1173,12 +1304,12 @@ export default function BookingExperienceWithDeskChange() {
                   className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#101D4B] px-6 py-3 font-medium text-white transition hover:bg-[#1B2A63] focus-visible:outline focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-[#101D4B] disabled:opacity-50"
                 >
                   {loadingQuote ? <Loader2 className="h-5 w-5 animate-spin" /> : null}
-                  Review meeting room <ArrowRight className="h-4 w-4" />
+                  Review booking <ArrowRight className="h-4 w-4" />
                 </button>
               </div>
             ) : (
               <div className="mt-4 border-l-2 border-amber-300 pl-4 text-sm text-slate-700">
-                The meeting room is not available for that full time range. Choose another time and check again.
+                {meetingSpaceLabel(meetingSpaceId)} is not available for that time. Choose another time and check again.
               </div>
             )}
           </section>
@@ -1192,7 +1323,7 @@ export default function BookingExperienceWithDeskChange() {
                 <div className={`${HIG_CARD} p-5 sm:p-6`}>
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
-                      <h2 className="font-display text-2xl font-semibold text-[#101D4B]">{intent === "MEETING" ? "Meeting room" : deskLabel(quote.resourceId, quote.resourceName)}</h2>
+                      <h2 className="font-display text-2xl font-semibold text-[#101D4B]">{intent === "MEETING" ? meetingSpaceLabel(quote.resourceId) : deskLabel(quote.resourceId, quote.resourceName)}</h2>
                       <p className="mt-1 text-[15px] text-slate-600">
                         {formatFacilityDate(bookingWindow.start)} · {formatFacilityTime(bookingWindow.start)}–{formatFacilityTime(bookingWindow.end)}
                       </p>
@@ -1377,7 +1508,20 @@ export default function BookingExperienceWithDeskChange() {
                     <span className="font-medium tabular-nums text-slate-950">{hoursLabel(quote.durationHours)}</span>
                   </div>
 
-                  {quote.membershipName && quote.resourceType === "SEAT" ? (
+                  {intent === "MEETING" ? (
+                    <div className="flex items-start justify-between gap-4">
+                      <span className="text-slate-600">
+                        {meetingSpaceLabel(quote.resourceId)}
+                        {quote.membershipName ? (
+                          <>
+                            <br />
+                            <span className="text-xs">{quote.membershipName}</span>
+                          </>
+                        ) : null}
+                      </span>
+                      <span className="font-medium tabular-nums text-slate-950">{money(quote.subtotalCents)}</span>
+                    </div>
+                  ) : quote.membershipName && quote.resourceType === "SEAT" ? (
                     <>
                       <div className="flex items-start justify-between gap-4">
                         <span className="text-slate-600">Included membership time</span>

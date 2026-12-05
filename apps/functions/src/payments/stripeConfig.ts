@@ -37,9 +37,9 @@ export interface MembershipTier {
   features: string[];
   /** Included desk hours per month */
   includedHoursPerMonth: number;
-  /** Seat tiers that included hours cover. Empty for SayHi Connect. */
+  /** Seat tiers that included hours cover. */
   includedSeatTiers: DeskSeatTierId[];
-  /** Discount off the guest hourly rate on overage hours (0 for SayHi Connect). */
+  /** Discount off the guest hourly rate on overage hours. */
   overageDiscountPercent: number;
   /**
    * Lowest overage rate in cents per hour (Basic seats). Per-seat-tier rates
@@ -50,27 +50,37 @@ export interface MembershipTier {
   bookingWindowDays: number;
 }
 
+/** A booking window at or above this has no horizon. Plus uses it. */
+export const UNLIMITED_BOOKING_WINDOW_DAYS = 10000;
+
+export function isUnlimitedBookingWindow(days: number): boolean {
+  return days >= UNLIMITED_BOOKING_WINDOW_DAYS;
+}
+
+export function bookingAheadLabel(days: number): string {
+  return isUnlimitedBookingWindow(days) ? "No limit on booking ahead" : `Book up to ${days} days ahead`;
+}
+
 export const MEMBERSHIP_TIERS: MembershipTier[] = [
   {
     id: "virtual",
-    name: "SayHi Connect",
+    name: "Coworking Connect",
     stripePriceId: "price_1UfCfpAHu8lEXCs8Xw0ruygi",
     legacyStripePriceIds: ["price_1U9J0xAHu8lEXCs8UHv7AAiz"],
     stripeLookupKey: "hic_sayhi_connect_monthly",
     interval: "month",
     amountCents: 6900,
     currency: "usd",
-    includedHoursPerMonth: 0,
-    includedSeatTiers: [],
-    overageDiscountPercent: 0,
-    extraHourlyRateCents: 1750,
+    includedHoursPerMonth: 10,
+    includedSeatTiers: ["basic", "window", "equipped"],
+    overageDiscountPercent: 10,
+    extraHourlyRateCents: 1575,
     bookingWindowDays: 14,
     features: [
-      "Book any open seat at guest rates, half-day from $29",
-      "Half-day and full-day desk caps apply automatically",
-      "Accel Procurement Growth included",
+      "10% off regular rates",
       "Book up to 14 days ahead",
-      "No mail service (mail plan coming soon)",
+      "10 included hours",
+      "Access to SayHi Free Events",
     ],
   },
   {
@@ -82,17 +92,18 @@ export const MEMBERSHIP_TIERS: MembershipTier[] = [
     interval: "month",
     amountCents: 15900,
     currency: "usd",
-    includedHoursPerMonth: 36,
+    includedHoursPerMonth: 20,
     includedSeatTiers: ["basic", "window"],
     overageDiscountPercent: 20,
     extraHourlyRateCents: 1400,
-    bookingWindowDays: 90,
+    bookingWindowDays: 30,
     features: [
-      "36 desk hours/month on Basic and Window sit-stand seats",
-      "20% off extra hours and Equipped seats",
-      "Extra time capped at the half-day and day price",
-      "Accel Procurement Growth included",
-      "Book up to 90 days ahead",
+      "20% off regular rates",
+      "Book up to 30 days ahead",
+      "20 included hours",
+      "Access to SayHi Free Events",
+      "Access to SayHi Business Content",
+      "10% off meeting space",
     ],
   },
   {
@@ -104,17 +115,19 @@ export const MEMBERSHIP_TIERS: MembershipTier[] = [
     interval: "month",
     amountCents: 28900,
     currency: "usd",
-    includedHoursPerMonth: 54,
+    includedHoursPerMonth: 30,
     includedSeatTiers: ["basic", "window", "equipped"],
     overageDiscountPercent: 30,
     extraHourlyRateCents: 1225,
-    bookingWindowDays: 90,
+    bookingWindowDays: UNLIMITED_BOOKING_WINDOW_DAYS,
     features: [
-      "54 desk hours/month on every seat tier",
-      "30% off extra hours",
-      "Extra time capped at the half-day and day price",
-      "Accel Procurement Growth included",
-      "Book up to 90 days ahead",
+      "30% off regular rates",
+      "No limit on booking ahead",
+      "30 included hours",
+      "Access to SayHi Free Events",
+      "Access to SayHi Business Content",
+      "Exclusive Event Access",
+      "15% off meeting space",
     ],
   },
 ];
@@ -218,13 +231,34 @@ export const CONFERENCE_SLOT_MESSAGE =
 // MIRROR of packages/shared/src/seatCatalog.ts → PRIVATE_OFFICE_*.
 
 export const PRIVATE_OFFICE_RESOURCE_ID = "private-office";
+/** Regular Private Office rate. Checkout uses inline price_data, not a Stripe Price. */
+export const PRIVATE_OFFICE_HOURLY_RATE_CENTS = 4900;
+
 export const PRIVATE_OFFICE_RATES = {
   name: "Private Office",
   shortLabel: "Right-hand room",
-  guestHourlyCents: 3900,
-  guestHalfDayCents: 9900,
-  guestDayCents: 14900,
+  guestHourlyCents: PRIVATE_OFFICE_HOURLY_RATE_CENTS,
+  /** 3–4 hours, and the cap for any stay of 4 hours or less. */
+  guestHalfDayCents: 12900,
+  /** Stays longer than 4 hours, including 8 AM–5 PM. */
+  guestDayCents: 19900,
 } as const;
+
+/** Meeting-space discount, separate from desk discounts. Connect and guests pay the regular rate. */
+export const MEETING_SPACE_MEMBER_DISCOUNT_PERCENT = 10;
+export const MEETING_SPACE_PLUS_DISCOUNT_PERCENT = 15;
+
+export function meetingSpaceDiscountPercent(planId: string | null | undefined): number {
+  if (planId === "coworking") return MEETING_SPACE_MEMBER_DISCOUNT_PERCENT;
+  if (planId === "coworking_plus") return MEETING_SPACE_PLUS_DISCOUNT_PERCENT;
+  return 0;
+}
+
+/** Apply a meeting-space discount after the room's regular price or cap. */
+export function applyMeetingSpaceDiscount(cents: number, planId: string | null | undefined): number {
+  const percent = meetingSpaceDiscountPercent(planId);
+  return percent ? Math.round((cents * (100 - percent)) / 100) : cents;
+}
 export const PRIVATE_OFFICE_BLOCKED_SEAT_ID = "seat-1";
 
 export function isPrivateOfficeResource(resourceId: string): boolean {
@@ -249,10 +283,10 @@ export function getTierById(tierId: string): MembershipTier | undefined {
   return MEMBERSHIP_TIERS.find((t) => t.id === tierId);
 }
 
-/** Only physical coworking plans receive included desk time/member overage pricing. */
+/** Plans that receive included desk hours and the plan discount. */
 export function getDeskMembershipTierById(tierId: string): MembershipTier | undefined {
   const tier = getTierById(tierId);
-  return tier && (tier.id === "coworking" || tier.id === "coworking_plus")
+  return tier && (tier.id === "virtual" || tier.id === "coworking" || tier.id === "coworking_plus")
     ? tier
     : undefined;
 }

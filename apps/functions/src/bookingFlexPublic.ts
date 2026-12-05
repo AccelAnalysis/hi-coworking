@@ -58,11 +58,12 @@ export const booking_getAvailability = onCall(async (request) => {
 });
 
 export const booking_createQuote = onCall(async (request) => {
-  const { resourceId, deskChangePlanId, start, end } = request.data as {
+  const { resourceId, deskChangePlanId, start, end, hourly } = request.data as {
     resourceId?: string;
     deskChangePlanId?: string;
     start: number;
     end: number;
+    hourly?: boolean;
   };
   validateWindow(start, end);
   await enforceBookingHorizon(start, request.auth?.uid);
@@ -76,5 +77,7 @@ export const booking_createQuote = onCall(async (request) => {
   } else {
     assertResourceOffered(choice.resourceId, offered);
   }
-  return quoteForChoice(choice, start, end, request.auth?.uid);
+  return quoteForChoice(choice, start, end, request.auth?.uid, undefined, {
+    hourlyOffice: hourly === true && resourceId === "private-office",
+  });
 });

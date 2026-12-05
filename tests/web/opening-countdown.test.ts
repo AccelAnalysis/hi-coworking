@@ -61,6 +61,8 @@ describe("opening countdown on the live site", () => {
     expect(banner).not.toMatch(/seconds/i);
     expect(banner).toContain('href="/book"');
     expect(banner).toContain("useState<number | null>(null)");
+    expect(banner).toContain("now === null || isPublicLaunchReached(now, launchAt)");
+    expect(banner).toContain("Book a desk");
     expect(styles).toContain("#101d4b");
     expect(styles).toContain("var(--font-fraunces)");
     expect(styles).toContain("var(--font-dm-sans)");

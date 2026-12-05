@@ -20,9 +20,9 @@ describe("one desk booking experience (Jonathan, Dec 2, 2026)", () => {
     const book = read("apps/web/src/app/book/page.tsx");
     const spaces = read("apps/web/src/app/spaces/page.tsx");
     expect(book).toMatch(/SEATMAP_BOOKING_V2 \? <BookRouter \/> : <BookingExperience \/>/);
-    expect(spaces).toMatch(/SEATMAP_BOOKING_V2 \? <BookRouter \/> : <BookingExperience \/>/);
+    expect(spaces).toMatch(/SEATMAP_BOOKING_V2 \? <BookRouter showFloorPlan \/> : <BookingExperience \/>/);
     expect(spaces).toContain('import BookRouter from "@/app/book/BookRouter"');
-    expect(read("apps/web/src/app/book/BookRouter.tsx")).toMatch(/meeting \? <BookingExperience \/> : <SeatMapBookingV2 \/>/);
+    expect(read("apps/web/src/app/book/BookRouter.tsx")).toMatch(/meeting \? <BookingExperience \/> : <SeatMapBookingV2 preface=\{floorPlan\} \/>/);
   });
 
   it("sends only meeting-room links to the time-range flow (evening and Saturday requests, CI-25)", () => {

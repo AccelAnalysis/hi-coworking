@@ -703,7 +703,7 @@ async function finalizeHeldBookingRecord(
 export const booking_beginCheckout = onCall(
   { secrets: [stripeSecretKey, stripeWebhookSecret, seamApiKey, resendApiKey] },
   async (request) => {
-    const { resourceId, deskChangePlanId, start, end, successUrl, cancelUrl, guest } = request.data as {
+    const { resourceId, deskChangePlanId, start, end, successUrl, cancelUrl, guest, hourly } = request.data as {
       resourceId?: string;
       deskChangePlanId?: string;
       start: number;
@@ -711,6 +711,7 @@ export const booking_beginCheckout = onCall(
       successUrl: string;
       cancelUrl: string;
       guest?: GuestDetails;
+      hourly?: boolean;
     };
     if ((!resourceId && !deskChangePlanId) || !successUrl || !cancelUrl) {
       throw new HttpsError("invalid-argument", "Space and return URLs are required.");
@@ -745,7 +746,9 @@ export const booking_beginCheckout = onCall(
     } else {
       assertResourceOffered(choice.resourceId, offered);
     }
-    const baseQuote = await quoteForChoice(choice, start, end, request.auth?.uid);
+    const baseQuote = await quoteForChoice(choice, start, end, request.auth?.uid, undefined, {
+      hourlyOffice: hourly === true && choice.kind === "single" && choice.resourceId === "private-office",
+    });
     const holdRef = db().collection("bookingHolds").doc();
     const holdSecret = randomBytes(24).toString("hex");
     const held = await createHoldAtomically(

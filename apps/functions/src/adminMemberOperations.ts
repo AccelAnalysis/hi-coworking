@@ -10,10 +10,12 @@ import { StripeProvider } from "./payments/stripeProvider";
 import {
   CONFERENCE_ROOM_SLOT_HOURS,
   CONFERENCE_ROOM_SLOT_PRICE_CENTS,
+  applyMeetingSpaceDiscount,
   CONFERENCE_SLOT_MESSAGE,
   DESK_SEAT_TIERS,
   GUEST_BOOKING_WINDOW_DAYS,
   MEMBERSHIP_TIERS,
+  isUnlimitedBookingWindow,
   type MembershipTier,
   getDeskMembershipTierById,
   getTierById,
@@ -567,7 +569,7 @@ function adminPricing(resourceId: string, start: number, end: number, tier: Memb
       includedHoursApplied: 0,
       billableHours: durationHours,
       hourlyRateCents: resource.guestRateHourlyCents,
-      subtotalCents: CONFERENCE_ROOM_SLOT_PRICE_CENTS,
+      subtotalCents: applyMeetingSpaceDiscount(CONFERENCE_ROOM_SLOT_PRICE_CENTS, tier?.id),
       dailyCapApplied: false,
     };
   }
@@ -624,7 +626,7 @@ async function enforceMemberBookingHorizon(uid: string, start: number) {
   const days = user.membershipStatus === "active" && user.plan
     ? getTierById(String(user.plan))?.bookingWindowDays ?? GUEST_BOOKING_WINDOW_DAYS
     : GUEST_BOOKING_WINDOW_DAYS;
-  if (start > Date.now() + days * DAY_MS) throw new HttpsError("failed-precondition", `That date is outside this member's ${days}-day booking window.`);
+  if (!isUnlimitedBookingWindow(days) && start > Date.now() + days * DAY_MS) throw new HttpsError("failed-precondition", `That date is outside this member's ${days}-day booking window.`);
 }
 
 async function busyRecords(start: number, end: number, excludeHoldId?: string) {
